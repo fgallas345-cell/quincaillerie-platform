@@ -1,0 +1,41 @@
+# ---- Secrets et configuration locale ----
+# Le vrai .env contient des mots de passe : jamais dans Git.
+# Le modèle .env.example, lui, est versionné.
+.env
+.env.*
+!.env.example
+
+# ---- Systèmes d'exploitation ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- Éditeurs ----
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# ---- Java / Maven ----
+target/
+*.class
+hs_err_pid*.log
+
+# ---- Node.js (NestJS, React, Angular) ----
+node_modules/
+dist/
+coverage/
+.angular/
+npm-debug.log*
+
+# ---- Flutter / Dart ----
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+apps/livreur-flutter/build/
+
+# ---- Journaux et fichiers temporaires ----
+*.log
+logs/
+tmp/

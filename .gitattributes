@@ -1,0 +1,17 @@
+# Git détecte les fichiers texte et les stocke avec des fins de ligne LF.
+* text=auto eol=lf
+
+# Les scripts Windows doivent garder CRLF pour s'exécuter correctement.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Les scripts shell doivent rester en LF, sinon ils cassent dans Docker et en CI.
+*.sh   text eol=lf
+mvnw   text eol=lf
+
+# Fichiers binaires : jamais modifiés par Git.
+*.png binary
+*.jpg binary
+*.jar binary
+*.ico binary
