@@ -9,7 +9,7 @@ trim_trailing_whitespace = true
 indent_style = space
 indent_size = 2
 
-[*.{java,kt}]
+[*.{java,kt,xml}]
 indent_size = 4
 
 [*.{cmd,bat,ps1}]
