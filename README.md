@@ -29,11 +29,25 @@ direct existe : `order-service` demande les prix à `catalog-service`.
 ## Démarrage
 
 ```powershell
-Copy-Item .env.example .env   # puis adapter les valeurs si besoin
-docker compose -f infra/docker-compose.yml up -d
+# 1. Configuration locale (une seule fois), puis adapter les valeurs si besoin
+Copy-Item .env.example .env
+
+# 2. Infrastructure : base de order-service (profil « order »)
+docker compose --env-file .env -f infra/docker-compose.yml --profile order up -d
+
+# 3. Service
+cd services/order-service
+.\mvnw.cmd spring-boot:run
 ```
 
-> L'infrastructure arrive au lot 1. Cette section sera complétée au fur et à mesure.
+Vérifier : `Invoke-RestMethod http://localhost:8081/actuator/health/readiness` répond `UP`.
+
+Arrêter l'infrastructure : `docker compose --env-file .env -f infra/docker-compose.yml --profile order down`
+(les données restent dans le volume ; ajouter `-v` pour les effacer).
+
+| Service | Port | Base (port machine) |
+|---|---|---|
+| order-service | 8081 | PostgreSQL 18.7 (5433) |
 
 ## Organisation du dépôt
 
