@@ -1,0 +1,37 @@
+# Infrastructure locale de la plateforme.
+#
+# Lancement depuis la racine du dépôt :
+#   docker compose --env-file .env -f infra/docker-compose.yml --profile order up -d
+#
+# Les profils permettent de ne démarrer que ce dont le lot en cours a besoin
+# (risque « machine trop lente » du cahier des charges).
+
+name: quincaillerie
+
+services:
+  order-db:
+    # Version figée (majeure.mineure) : jamais « latest », pour que tout le monde,
+    # CI comprise, ait exactement la même base.
+    image: postgres:18.7-alpine
+    profiles: [order]
+    environment:
+      POSTGRES_DB: ${ORDER_DB_NAME:?ORDER_DB_NAME manquant dans .env}
+      POSTGRES_USER: ${ORDER_DB_USER:?ORDER_DB_USER manquant dans .env}
+      POSTGRES_PASSWORD: ${ORDER_DB_PASSWORD:?ORDER_DB_PASSWORD manquant dans .env}
+    ports:
+      # Port de la machine : port du conteneur. 5433 côté machine évite le conflit
+      # avec un PostgreSQL déjà installé sur 5432.
+      - "${ORDER_DB_PORT:-5433}:5432"
+    volumes:
+      # Volume nommé : les données survivent à l'arrêt et à la suppression du conteneur.
+      - order-db-data:/var/lib/postgresql
+    healthcheck:
+      # « healthy » seulement quand PostgreSQL accepte vraiment des connexions.
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  order-db-data:
