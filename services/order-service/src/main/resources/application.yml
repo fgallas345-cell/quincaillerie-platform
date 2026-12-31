@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: order-service
+
+server:
+  # Ports de la plateforme : gateway 8080, order 8081, catalog 8082,
+  # inventory 8083, payment 8084.
+  port: 8081
+  # À l'arrêt, finir les requêtes en cours au lieu de les couper.
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # On n'expose que ce qui sert ; le reste de l'actuator reste fermé.
+        include: health, info
+  endpoint:
+    health:
+      probes:
+        # Active /actuator/health/liveness et /actuator/health/readiness,
+        # utilisées par Docker Compose et Kubernetes.
+        enabled: true
