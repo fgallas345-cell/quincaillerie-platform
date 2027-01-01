@@ -260,6 +260,47 @@ class ReservationTests {
         assertThat(reponsesPendant(commande, Duration.ofSeconds(2))).isEmpty();
     }
 
+    // ---------- produit.cree (catalog-service) ----------
+
+    @Test
+    void unNouveauProduitRecoitSaLigneDeStockAZeroUneSeuleFois() throws IOException {
+        // L'exemple officiel du contrat, avec un produit et un eventId neufs : le produit …0001 de
+        // l'exemple sert aussi à un autre test, qui doit pouvoir le créer lui-même.
+        String exemple = Files.readString(Path.of("..", "..", "contracts", "evenements", "exemples", "produit.cree.v1.json"));
+        UUID produit = UUID.randomUUID();
+        UUID eventId = UUID.randomUUID();
+        String message = exemple.replace(JsonPath.read(exemple, "$.data.produitId"), produit.toString())
+                .replace(JsonPath.read(exemple, "$.eventId"), eventId.toString());
+        assertThat(ContratsEvenements.violations("produit.cree", message)).isEmpty();
+
+        rabbit.send("commerce.events", "produit.cree", message(message));
+        rabbit.send("commerce.events", "produit.cree", message(message));
+
+        attendreTraite(eventId);
+        var article = articles.findById(produit).orElseThrow();
+        assertThat(article.getQuantitePhysique()).isZero();
+        assertThat(article.getQuantiteReservee()).isZero();
+        assertThat(article.getSeuilAlerte()).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM evenement_traite WHERE event_id = ?", Long.class, eventId))
+                .isEqualTo(1L);
+    }
+
+    @Test
+    void unProduitQuiADejaDuStockNEstPasRemisAZero() {
+        UUID produit = creerStock(25);
+        UUID eventId = UUID.randomUUID();
+        String message = json.writeValueAsString(Map.of(
+                "eventId", eventId.toString(), "type", "produit.cree", "version", 1,
+                "occurredAt", "2027-01-15T10:32:00Z", "correlationId", "suivi-produit-" + produit,
+                "data", Map.of("produitId", produit.toString(), "reference", "DEMO-EXISTANT")));
+        assertThat(ContratsEvenements.violations("produit.cree", message)).isEmpty();
+
+        rabbit.send("commerce.events", "produit.cree", message(message));
+
+        attendreTraite(eventId);
+        assertThat(physique(produit)).isEqualTo(25);
+    }
+
     // ---------- Outils ----------
 
     private UUID reserverPour(UUID produit, int quantite) {

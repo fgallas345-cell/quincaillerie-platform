@@ -39,14 +39,16 @@ public class ServiceStock {
 
     private final ArticleStockRepository articles;
     private final MouvementStockRepository mouvements;
+    private final RegistreIdempotence registre;
     private final Clock horloge;
     private final TransactionTemplate transaction;
     private final TransactionTemplate lecture;
 
-    public ServiceStock(ArticleStockRepository articles, MouvementStockRepository mouvements, Clock horloge,
-                        PlatformTransactionManager gestionnaire) {
+    public ServiceStock(ArticleStockRepository articles, MouvementStockRepository mouvements,
+                        RegistreIdempotence registre, Clock horloge, PlatformTransactionManager gestionnaire) {
         this.articles = articles;
         this.mouvements = mouvements;
+        this.registre = registre;
         this.horloge = horloge;
         this.transaction = new TransactionTemplate(gestionnaire);
         this.lecture = new TransactionTemplate(gestionnaire);
@@ -92,6 +94,29 @@ public class ServiceStock {
             LOG.atInfo().addKeyValue("produitId", produitId).addKeyValue("seuil", seuil)
                     .addKeyValue("auteur", auteur).log("Seuil d'alerte modifié");
             return article;
+        });
+    }
+
+    /**
+     * produit.cree (catalog-service) : le produit reçoit sa ligne de stock, à 0 jusqu'à la
+     * première réception du gérant. Sans effet si l'événement est rejoué (idempotence) ou si le
+     * produit a déjà un stock (produits de démonstration chargés par SQL, par exemple).
+     */
+    public void creerArticle(UUID eventId, Evenements.ProduitCree produit) {
+        avecNouvelsEssais(produit.produitId(), () -> {
+            if (!registre.marquerTraite(eventId, Evenements.ProduitCree.TYPE)) {
+                LOG.atInfo().addKeyValue("eventId", eventId).log("Événement déjà traité : ignoré (idempotence)");
+                return null;
+            }
+            if (articles.existsById(produit.produitId())) {
+                LOG.atInfo().addKeyValue("produitId", produit.produitId())
+                        .log("Le produit a déjà une ligne de stock : rien à créer");
+                return null;
+            }
+            articles.saveAndFlush(new ArticleStock(produit.produitId(), 0, horloge.instant()));
+            LOG.atInfo().addKeyValue("produitId", produit.produitId()).addKeyValue("reference", produit.reference())
+                    .log("Nouveau produit : ligne de stock créée (0 en stock)");
+            return null;
         });
     }
 

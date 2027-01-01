@@ -22,6 +22,12 @@ public final class Evenements {
         }
     }
 
+    /** Reçu de catalog-service : un nouveau produit, qui doit avoir sa ligne de stock. */
+    public record ProduitCree(UUID produitId, String reference) {
+
+        public static final String TYPE = "produit.cree";
+    }
+
     /** Reçu d'order-service : la commande est payée, le stock réservé sort pour de bon. */
     public record CommandeConfirmee(UUID commandeId) {
 

@@ -61,6 +61,7 @@ public class TestcontainersConfiguration {
                 .build();
         Queue reponses = QueueBuilder.durable(FILE_REPONSES).quorum().build();
         return new Declarables(evenements, lettresMortes, file, fileMorte, fileAttente, reponses,
+                lier(file, evenements, "produit.cree"),
                 lier(file, evenements, "commande.creee"),
                 lier(file, evenements, "commande.confirmee"),
                 lier(file, evenements, "commande.annulee"),

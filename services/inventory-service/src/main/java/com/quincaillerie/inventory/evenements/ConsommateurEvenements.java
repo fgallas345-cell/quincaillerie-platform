@@ -6,6 +6,8 @@ import java.util.UUID;
 import com.quincaillerie.inventory.stock.Evenements.CommandeAnnulee;
 import com.quincaillerie.inventory.stock.Evenements.CommandeConfirmee;
 import com.quincaillerie.inventory.stock.Evenements.CommandeCreee;
+import com.quincaillerie.inventory.stock.Evenements.ProduitCree;
+import com.quincaillerie.inventory.stock.ServiceStock;
 import com.quincaillerie.inventory.stock.ServiceReservation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,13 +37,16 @@ public class ConsommateurEvenements {
     private static final Logger LOG = LoggerFactory.getLogger(ConsommateurEvenements.class);
 
     private final ServiceReservation reservation;
+    private final ServiceStock stock;
     private final JsonMapper json;
     private final NouvellesTentatives tentatives;
     private final String file;
 
-    public ConsommateurEvenements(ServiceReservation reservation, JsonMapper json, NouvellesTentatives tentatives,
+    public ConsommateurEvenements(ServiceReservation reservation, ServiceStock stock, JsonMapper json,
+                                  NouvellesTentatives tentatives,
                                   @Value("${inventory.file-evenements:inventory-service.evenements}") String file) {
         this.reservation = reservation;
+        this.stock = stock;
         this.json = json;
         this.tentatives = tentatives;
         this.file = file;
@@ -59,7 +64,7 @@ public class ConsommateurEvenements {
                 case CommandeCreee.TYPE -> reservation.traiterCommandeCreee(eventId, commandeCreee(enveloppe));
                 case CommandeConfirmee.TYPE -> reservation.traiterCommandeConfirmee(eventId, commandeConfirmee(enveloppe));
                 case CommandeAnnulee.TYPE -> reservation.traiterCommandeAnnulee(eventId, commandeAnnulee(enveloppe));
-                // produit.cree : étape 4.6.
+                case ProduitCree.TYPE -> stock.creerArticle(eventId, produitCree(enveloppe));
                 default -> throw new AmqpRejectAndDontRequeueException("Type d'événement non géré : " + type);
             }
         } catch (IllegalArgumentException | JacksonException e) {
@@ -83,6 +88,14 @@ public class ConsommateurEvenements {
             LOG.atError().log("Message illisible (pas du JSON) : envoyé dans la file morte", e);
             throw new AmqpRejectAndDontRequeueException("Message illisible", e);
         }
+    }
+
+    private ProduitCree produitCree(JsonNode enveloppe) {
+        ProduitCree produit = json.treeToValue(enveloppe.path("data"), ProduitCree.class);
+        if (produit.produitId() == null || produit.reference() == null || produit.reference().isBlank()) {
+            throw new IllegalArgumentException("produit.cree incomplet : " + enveloppe.path("data"));
+        }
+        return produit;
     }
 
     private CommandeConfirmee commandeConfirmee(JsonNode enveloppe) {

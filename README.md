@@ -118,6 +118,11 @@ Routes (préfixe `/api/v1`) :
 
 En attendant Keycloak (lot 5), le gérant se déclare par l'en-tête provisoire `X-Role: GERANT`.
 
+Créer un produit publie `produit.cree` (outbox, ADR-0008) : inventory-service lui crée aussitôt
+une ligne de stock à 0, que le gérant remplit par une réception. Si RabbitMQ est arrêté, le
+produit est créé quand même et l'événement part à son retour. En local, lancer aussi le profil
+`messagerie` pour que l'événement soit publié.
+
 Documentation de l'API : http://localhost:8082/swagger-ui (JSON : http://localhost:8082/v3/api-docs).
 Logs en JSON ECS par défaut ; en texte lisible : `$env:LOG_FORMAT = "texte"; npm run start:dev`.
 Erreurs au format Problem Details, avec les mêmes `type` et le même `X-Correlation-Id`

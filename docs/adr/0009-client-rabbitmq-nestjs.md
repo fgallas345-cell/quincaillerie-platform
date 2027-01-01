@@ -45,6 +45,11 @@ un canal de publication avec accusés, un canal de consommation (`prefetch` 10).
   de production.
 - Le prochain service NestJS qui parle à RabbitMQ reprend `src/messagerie/` tel quel ; s'il y en
   a plusieurs, ce dossier deviendra une bibliothèque partagée du monorepo.
+- **Mise à jour (lot 4, étape 6 B)** : catalog-service publie `produit.cree` ; il a reçu une COPIE
+  de l'outbox et du relais, et une connexion réduite à la publication. La bibliothèque partagée est
+  reportée, et c'est une dette assumée : elle oblige à construire les images Docker depuis la
+  racine du dépôt (et non plus depuis le dossier du service), ce qui touche les Dockerfile, la CI
+  et Compose. À traiter dans une étape dédiée, avant un troisième service NestJS.
 
 ## Options écartées
 

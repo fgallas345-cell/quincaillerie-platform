@@ -124,6 +124,11 @@ services:
       CATALOG_DB_NAME: ${CATALOG_DB_NAME:?CATALOG_DB_NAME manquant dans .env}
       CATALOG_DB_USER: ${CATALOG_DB_USER:?CATALOG_DB_USER manquant dans .env}
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?CATALOG_DB_PASSWORD manquant dans .env}
+      # RabbitMQ, pour publier produit.cree par l'outbox. Pas de depends_on : le catalogue reste
+      # consultable si RabbitMQ est arrêté, les événements attendent dans l'outbox.
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?RABBITMQ_USER manquant dans .env}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD manquant dans .env}
     ports:
       - "8082:8082"
     healthcheck:
