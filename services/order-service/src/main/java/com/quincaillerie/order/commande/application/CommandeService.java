@@ -3,6 +3,7 @@ package com.quincaillerie.order.commande.application;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.quincaillerie.order.catalogue.Catalogue;
@@ -55,8 +56,25 @@ public class CommandeService {
      */
     public CommandeVues.Passage passer(PasserCommande demande) {
         String empreinte = EmpreinteRequete.calculer(demande);
+
+        // 1. Lecture courte : cette commande existe-t-elle déjà (double clic) ?
+        Optional<CommandeVues.Passage> dejaPassee = lecture.execute(statut ->
+                commandes.findByClientIdAndIdempotencyKey(demande.clientId(), demande.idempotencyKey())
+                        .map(commande -> rejouee(commande, empreinte)));
+        if (dejaPassee != null && dejaPassee.isPresent()) {
+            return dejaPassee.get();
+        }
+
+        // 2. Appel au catalogue HORS de toute transaction : aucune connexion à la base n'est
+        //    gardée ouverte pendant l'attente réseau (jusqu'à 2 s). Sinon, quelques commandes
+        //    simultanées face à un catalogue lent épuiseraient le pool de connexions, et plus
+        //    aucune requête ne passerait, même une simple lecture de commande.
+        //    Catalogue indisponible : exception 503 ici, AVANT toute écriture (R-08).
+        List<LigneACreer> lignes = lignesAuPrixDuCatalogue(demande);
+
+        // 3. Écriture courte.
         try {
-            return transaction.execute(statut -> creerOuRejouer(demande, empreinte));
+            return transaction.execute(statut -> creer(demande, empreinte, lignes));
         } catch (DataIntegrityViolationException e) {
             if (!violeContrainte(e, CONTRAINTE_IDEMPOTENCE)) {
                 throw e;
@@ -68,21 +86,19 @@ public class CommandeService {
         }
     }
 
-    private CommandeVues.Passage creerOuRejouer(PasserCommande demande, String empreinte) {
-        var dejaCreee = commandes.findByClientIdAndIdempotencyKey(demande.clientId(), demande.idempotencyKey());
-        if (dejaCreee.isPresent()) {
-            return rejouee(dejaCreee.get(), empreinte);
-        }
-
+    /** Lit nom et prix dans le catalogue (EF-04) et refuse les produits inconnus ou désactivés. */
+    private List<LigneACreer> lignesAuPrixDuCatalogue(PasserCommande demande) {
         var produits = catalogue.trouverProduits(demande.lignes().stream().map(PasserCommande.Ligne::produitId).toList());
         verifierCommandables(demande, produits);
-
-        List<LigneACreer> lignes = demande.lignes().stream()
+        return demande.lignes().stream()
                 .map(ligne -> {
                     ProduitCatalogue produit = produits.get(ligne.produitId());
                     return new LigneACreer(produit.id(), produit.nom(), produit.prix(), ligne.quantite());
                 })
                 .toList();
+    }
+
+    private CommandeVues.Passage creer(PasserCommande demande, String empreinte, List<LigneACreer> lignes) {
         Commande commande = Commande.creer(demande.clientId(), demande.telephone(), demande.idempotencyKey(),
                 empreinte, lignes, horloge.instant());
         // saveAndFlush : envoie l'INSERT tout de suite, pour qu'une violation de contrainte
