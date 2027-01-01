@@ -22,11 +22,29 @@ spring:
     # Scripts dans src/main/resources/db/migration, appliqués au démarrage.
     locations: classpath:db/migration
 
-  mvc:
-    problemdetails:
-      # Toutes les erreurs gérées par Spring (400, 404, 405...) répondent au format
-      # Problem Details (RFC 9457), comme l'exige le cahier des charges.
-      enabled: true
+  # Problem Details (RFC 9457) : géré par notre GestionnaireErreurs, qui remplace
+  # celui de Spring Boot (le réglage spring.mvc.problemdetails n'est donc plus utile).
+
+logging:
+  structured:
+    format:
+      # Logs en JSON au format ECS (Elastic Common Schema) : une ligne = un objet JSON,
+      # lisible par Grafana/Loki, avec le correlationId et les valeurs ajoutées par le code.
+      # Pour des logs lisibles en local : lancer avec le profil « dev » (application-dev.yml).
+      console: ecs
+    ecs:
+      service:
+        name: order-service
+
+springdoc:
+  api-docs:
+    # Description OpenAPI en JSON : http://localhost:8081/v3/api-docs
+    path: /v3/api-docs
+  swagger-ui:
+    # Interface web pour lire et essayer l'API : http://localhost:8081/swagger-ui.html
+    path: /swagger-ui.html
+  # Seules nos routes métier sont documentées, pas l'actuator.
+  paths-to-match: /api/**
 
 server:
   # Ports de la plateforme : gateway 8080, order 8081, catalog 8082,

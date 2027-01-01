@@ -1,5 +1,6 @@
 package com.quincaillerie.order.commande.application;
 
+import com.quincaillerie.order.commun.TypesProbleme;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.ErrorResponseException;
@@ -17,6 +18,7 @@ public class CleIdempotenceReutiliseeException extends ErrorResponseException {
     private static ProblemDetail probleme() {
         var probleme = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
                 "Cette Idempotency-Key a déjà été utilisée pour une commande différente.");
+        probleme.setType(TypesProbleme.CLE_IDEMPOTENCE_REUTILISEE);
         probleme.setTitle("Clé d'idempotence réutilisée");
         return probleme;
     }

@@ -1,5 +1,6 @@
 package com.quincaillerie.order.securite;
 
+import com.quincaillerie.order.commun.TypesProbleme;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.ErrorResponseException;
@@ -19,6 +20,7 @@ public class ClientNonIdentifieException extends ErrorResponseException {
     private static ProblemDetail probleme() {
         var probleme = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
                 "L'en-tête X-Client-Id est obligatoire (64 caractères au plus).");
+        probleme.setType(TypesProbleme.CLIENT_NON_IDENTIFIE);
         probleme.setTitle("Client non identifié");
         return probleme;
     }

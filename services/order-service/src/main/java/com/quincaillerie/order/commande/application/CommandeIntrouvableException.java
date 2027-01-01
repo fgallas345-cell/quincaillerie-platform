@@ -2,6 +2,7 @@ package com.quincaillerie.order.commande.application;
 
 import java.util.UUID;
 
+import com.quincaillerie.order.commun.TypesProbleme;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.ErrorResponseException;
@@ -19,6 +20,7 @@ public class CommandeIntrouvableException extends ErrorResponseException {
     private static ProblemDetail probleme(UUID id) {
         var probleme = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND,
                 "Aucune commande " + id + " pour ce client.");
+        probleme.setType(TypesProbleme.COMMANDE_INTROUVABLE);
         probleme.setTitle("Commande introuvable");
         return probleme;
     }

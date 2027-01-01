@@ -3,6 +3,7 @@ package com.quincaillerie.order.commande.application;
 import java.util.List;
 import java.util.UUID;
 
+import com.quincaillerie.order.commun.TypesProbleme;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.ErrorResponseException;
@@ -20,6 +21,7 @@ public class ProduitsIndisponiblesException extends ErrorResponseException {
     private static ProblemDetail probleme(List<UUID> inconnus, List<UUID> desactives) {
         var probleme = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
                 "Certains produits ne peuvent pas être commandés.");
+        probleme.setType(TypesProbleme.PRODUITS_INDISPONIBLES);
         probleme.setTitle("Produits indisponibles");
         // Champs supplémentaires autorisés par la RFC 9457 (« extension members »).
         probleme.setProperty("produitsInconnus", inconnus);

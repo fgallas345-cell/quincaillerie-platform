@@ -11,6 +11,8 @@ import com.quincaillerie.order.commande.domaine.Commande;
 import com.quincaillerie.order.commande.domaine.CommandeRepository;
 import com.quincaillerie.order.commande.domaine.LigneACreer;
 import org.hibernate.exception.ConstraintViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -28,6 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class CommandeService {
 
+    private static final Logger LOG = LoggerFactory.getLogger(CommandeService.class);
     private static final String CONTRAINTE_IDEMPOTENCE = "uk_commande_client_idempotency";
 
     private final CommandeRepository commandes;
@@ -60,6 +63,7 @@ public class CommandeService {
             }
             // Deux requêtes identiques sont arrivées en même temps : l'autre a gagné
             // l'INSERT. On relit sa commande dans une nouvelle transaction.
+            LOG.info("Requête simultanée avec la même Idempotency-Key : commande existante renvoyée");
             return lecture.execute(statut -> rejouer(demande, empreinte));
         }
     }
@@ -84,6 +88,13 @@ public class CommandeService {
         // saveAndFlush : envoie l'INSERT tout de suite, pour qu'une violation de contrainte
         // soit levée ici, dans ce try, et pas plus tard au commit.
         commandes.saveAndFlush(commande);
+        // Log structuré : chaque valeur devient un champ JSON qu'on peut filtrer dans Grafana.
+        // Jamais le téléphone : aucune donnée personnelle complète dans les logs.
+        LOG.atInfo()
+                .addKeyValue("commandeId", commande.getId())
+                .addKeyValue("montantTotal", commande.getMontantTotal())
+                .addKeyValue("nombreLignes", lignes.size())
+                .log("Commande créée");
         return new CommandeVues.Passage(CommandeVues.Detail.de(commande), false);
     }
 
@@ -95,8 +106,11 @@ public class CommandeService {
 
     private static CommandeVues.Passage rejouee(Commande commande, String empreinte) {
         if (!commande.getEmpreinteRequete().equals(empreinte)) {
+            LOG.atWarn().addKeyValue("commandeId", commande.getId())
+                    .log("Idempotency-Key réutilisée pour une requête différente");
             throw new CleIdempotenceReutiliseeException();
         }
+        LOG.atInfo().addKeyValue("commandeId", commande.getId()).log("Commande rejouée (même Idempotency-Key)");
         return new CommandeVues.Passage(CommandeVues.Detail.de(commande), true);
     }
 

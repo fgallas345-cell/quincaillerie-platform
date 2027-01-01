@@ -1,0 +1,14 @@
+# Profil « dev » : confort du développeur sur son poste.
+# Activation : .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
+#
+# Le comportement par défaut (sans profil) reste celui de la production : logs JSON.
+# Ce profil ne change que l'affichage, jamais le comportement métier.
+
+logging:
+  structured:
+    format:
+      # Vide = pas de JSON : retour au format texte classique de Spring Boot,
+      # plus lisible à l'œil. Le correlationId reste affiché grâce au motif ci-dessous.
+      console: ""
+  pattern:
+    correlation: "[%X{correlationId:-}] "
