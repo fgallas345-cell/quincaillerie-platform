@@ -68,9 +68,52 @@ chaque erreur : c'est l'identifiant à donner pour retrouver ce qui s'est passé
 Arrêter l'infrastructure : `docker compose --env-file .env -f infra/docker-compose.yml --profile order down`
 (les données restent dans le volume ; ajouter `-v` pour les effacer).
 
-| Service | Port | Base (port machine) |
+| Service | Port | Base (port machine) | Profil Compose |
+|---|---|---|---|
+| order-service | 8081 | PostgreSQL 18.7 (5433) | `order` |
+| catalog-service | 8082 | PostgreSQL 18.7 (5434) | `catalog` |
+
+### catalog-service dans Docker
+
+```powershell
+docker compose --env-file .env -f infra/docker-compose.yml --profile catalog up -d --build
+```
+
+Les deux services ensemble : `--profile order --profile catalog`.
+
+Depuis PowerShell 5.1, toujours préciser l'encodage pour un corps JSON accentué :
+`-ContentType "application/json; charset=utf-8"`. Sans lui, PowerShell n'envoie pas de
+l'UTF-8, et le service refuse la requête (400) plutôt que d'enregistrer un texte abîmé.
+
+### catalog-service (NestJS) en local
+
+```powershell
+docker compose --env-file .env -f infra/docker-compose.yml --profile catalog up -d catalog-db
+cd services/catalog-service
+npm ci               # une fois, après un clone ou un changement de package-lock.json
+npm run start:dev    # relance le service à chaque modification
+```
+
+Routes (préfixe `/api/v1`) :
+
+| Route | Accès | Rôle |
 |---|---|---|
-| order-service | 8081 | PostgreSQL 18.7 (5433) |
+| `GET /categories` | Public | Les 7 catégories de référence |
+| `GET /produits?recherche=&categorie=&page=&taille=` | Public | Recherche paginée (20 par page), produits actifs |
+| `GET /produits?ids=a,b,c` | Public | Plusieurs produits en un appel, désactivés compris (pour order-service) |
+| `GET /produits/{id}` | Public | Un produit |
+| `POST /produits` | Gérant | Créer |
+| `PATCH /produits/{id}` | Gérant | Modifier ou désactiver ; `version` obligatoire (verrou optimiste) |
+
+En attendant Keycloak (lot 5), le gérant se déclare par l'en-tête provisoire `X-Role: GERANT`.
+
+Documentation de l'API : http://localhost:8082/swagger-ui (JSON : http://localhost:8082/v3/api-docs).
+Logs en JSON ECS par défaut ; en texte lisible : `$env:LOG_FORMAT = "texte"; npm run start:dev`.
+Erreurs au format Problem Details, avec les mêmes `type` et le même `X-Correlation-Id`
+qu'order-service.
+
+Vérifications (les mêmes qu'en CI) : `npm run lint`, `npm run format:check`,
+`npm run typecheck`, `npm test`, `npm run test:e2e` (Docker requis), `npm run build`.
 
 ## Organisation du dépôt
 

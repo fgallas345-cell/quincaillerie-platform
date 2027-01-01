@@ -28,6 +28,8 @@ dist/
 coverage/
 .angular/
 npm-debug.log*
+# Cache de compilation incrémentale de TypeScript
+*.tsbuildinfo
 
 # ---- Flutter / Dart ----
 .dart_tool/
