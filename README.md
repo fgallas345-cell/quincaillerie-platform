@@ -62,6 +62,15 @@ Logs : en JSON par défaut (comme en production). Pour des logs texte lisibles e
 Documentation de l'API : http://localhost:8081/swagger-ui.html (description brute :
 http://localhost:8081/v3/api-docs).
 
+Annuler une commande avant son paiement (EF-08) : `POST /api/v1/commandes/{id}/annulation`
+(le client, avec son `X-Client-Id` ; le gérant, avec `X-Role: GERANT`, provisoire jusqu'au lot 5).
+Réponse 409 si la commande est déjà payée ou déjà annulée.
+
+Délai de paiement : 15 minutes après la réservation du stock (`payerAvant` dans le suivi), puis
+annulation automatique (R-03). Pour le démontrer sans attendre, et seulement pour cela :
+`$env:COMMANDE_DELAI_PAIEMENT = "1m"` avant `docker compose ... up -d order-service`, puis
+`Remove-Item Env:COMMANDE_DELAI_PAIEMENT` et relancer.
+
 Chaque réponse porte un en-tête `X-Correlation-Id`, présent aussi dans les logs et dans
 chaque erreur : c'est l'identifiant à donner pour retrouver ce qui s'est passé.
 

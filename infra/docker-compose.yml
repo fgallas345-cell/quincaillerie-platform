@@ -68,6 +68,9 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:?RABBITMQ_USER manquant dans .env}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD manquant dans .env}
+      # Délai de paiement (EF-09) : 15 min. À raccourcir UNIQUEMENT pour démontrer R-03 :
+      #   $env:COMMANDE_DELAI_PAIEMENT = "1m" ; docker compose ... up -d order-service
+      COMMANDE_DELAI_PAIEMENT: ${COMMANDE_DELAI_PAIEMENT:-15m}
     ports:
       - "8081:8081"
     healthcheck:

@@ -26,6 +26,8 @@ commande, et il refuse toute transition absente du cycle de vie. Il réagit à c
 | `paiement.echoue` | ANNULEE | `commande.annulee` (libère le stock) |
 | `paiement.reussi` sur une commande ANNULEE | reste ANNULEE | `remboursement.demande` (R-04) |
 | `stock.reserve` sur une commande ANNULEE | reste ANNULEE | `commande.annulee` (libère une réservation arrivée trop tard) |
+| 15 min sans paiement (tâche planifiée, chaque minute) | STOCK_RESERVE → ANNULEE | `commande.annulee` (R-03) |
+| annulation par le client ou le gérant (`POST /commandes/{id}/annulation`) | EN_ATTENTE ou STOCK_RESERVE → ANNULEE | `commande.annulee` (EF-08) |
 | `paiement.reussi` d'un **autre** paiement sur une commande payée | inchangé | `remboursement.demande` (le second paiement est rendu) |
 
 Toute autre réponse, dans un statut où elle n'a plus de sens (doublon avec un autre eventId,
@@ -48,7 +50,12 @@ ignoré (R-05). L'outbox (« au moins une fois ») et l'idempotence donnent ense
 
 **Ordre non garanti.** Chaque consommateur se protège des messages qui arrivent dans le
 désordre. Exemple imposé : si `commande.annulee` arrive avant `commande.creee`,
-inventory-service retient l'annulation et ne réservera rien.
+inventory-service retient l'annulation (table `annulation_recue`) et ne réservera rien. Si les deux
+messages sont traités exactement en même temps, la réservation peut se faire malgré tout :
+order-service reçoit alors `stock.reserve` sur une commande ANNULEE et redemande la libération.
+
+Une commande EN_ATTENTE n'expire jamais : si inventory-service est arrêté, elle attend son
+retour (R-07). Le délai de 15 minutes ne court qu'à partir de la demande de paiement.
 
 ## Conséquences
 
