@@ -3,6 +3,7 @@ package com.quincaillerie.order;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Declarables;
+import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
@@ -24,6 +25,9 @@ public class TestcontainersConfiguration {
 
     /** File de test qui reçoit TOUS les événements publiés, pour les lire dans les tests. */
     public static final String FILE_DE_TEST = "test.tous-les-evenements";
+    /** La file qu'order-service écoute, et sa file morte : mêmes réglages que definitions.json. */
+    public static final String FILE_ORDER = "order-service.evenements";
+    public static final String FILE_MORTE = "order-service.evenements.dlq";
 
     @Bean
     @ServiceConnection
@@ -46,10 +50,24 @@ public class TestcontainersConfiguration {
     @Bean
     Declarables topologieDeTest() {
         var exchange = new TopicExchange("commerce.events", true, false);
+        var lettresMortes = new DirectExchange("commerce.events.dlx", true, false);
         // Quorum, comme les vraies files : RabbitMQ 4 refuse les files non durables et non
         // exclusives (« transient_nonexcl_queues is deprecated »).
         Queue file = QueueBuilder.durable(FILE_DE_TEST).quorum().build();
         Binding tout = BindingBuilder.bind(file).to(exchange).with("#");
-        return new Declarables(exchange, file, tout);
+        Queue fileOrder = QueueBuilder.durable(FILE_ORDER).quorum()
+                .deliveryLimit(4)
+                .deadLetterExchange("commerce.events.dlx")
+                .deadLetterRoutingKey(FILE_MORTE)
+                .build();
+        Queue fileMorte = QueueBuilder.durable(FILE_MORTE).quorum().build();
+        return new Declarables(exchange, lettresMortes, file, tout, fileOrder, fileMorte,
+                BindingBuilder.bind(fileMorte).to(lettresMortes).with(FILE_MORTE),
+                lier(fileOrder, exchange, "stock.reserve"), lier(fileOrder, exchange, "stock.refuse"),
+                lier(fileOrder, exchange, "paiement.reussi"), lier(fileOrder, exchange, "paiement.echoue"));
+    }
+
+    private static Binding lier(Queue file, TopicExchange exchange, String cle) {
+        return BindingBuilder.bind(file).to(exchange).with(cle);
     }
 }

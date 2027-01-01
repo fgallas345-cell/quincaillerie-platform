@@ -30,6 +30,8 @@ import jakarta.persistence.Version;
 @Table(name = "commande")
 public class Commande {
 
+    public static final int MOTIF_MAX = 255;
+
     @Id
     private UUID id;
 
@@ -51,6 +53,14 @@ public class Commande {
 
     @Column(name = "empreinte_requete", nullable = false, length = 64)
     private String empreinteRequete;
+
+    /** Renvoyé par inventory-service (stock.reserve). */
+    @Column(name = "reservation_id")
+    private UUID reservationId;
+
+    /** Renvoyé par payment-service (paiement.reussi). */
+    @Column(name = "paiement_id")
+    private UUID paiementId;
 
     @Column(name = "cree_le", nullable = false)
     private Instant creeLe;
@@ -115,6 +125,36 @@ public class Commande {
         return commande;
     }
 
+    /** Le stock est réservé (stock.reserve) : la commande attend maintenant son paiement. */
+    public void marquerStockReserve(UUID reservation, Instant maintenant) {
+        passerA(StatutCommande.STOCK_RESERVE, null, maintenant);
+        this.reservationId = Objects.requireNonNull(reservation, "reservation");
+    }
+
+    /** Le paiement a réussi (paiement.reussi) : la commande est confirmée. */
+    public void confirmerPaiement(UUID paiement, Instant maintenant) {
+        passerA(StatutCommande.CONFIRMEE, null, maintenant);
+        this.paiementId = Objects.requireNonNull(paiement, "paiement");
+    }
+
+    /** Annule la commande ; le motif est gardé dans l'historique (EF-07). */
+    public void annuler(String motif, Instant maintenant) {
+        passerA(StatutCommande.ANNULEE, motifBorne(Objects.requireNonNull(motif, "motif")), maintenant);
+    }
+
+    /** Le seul chemin pour changer de statut après la création : la transition est contrôlée. */
+    private void passerA(StatutCommande cible, String motif, Instant maintenant) {
+        if (!statut.peutPasserA(cible)) {
+            throw new TransitionInterditeException(statut, cible);
+        }
+        changerStatut(cible, motif, maintenant);
+    }
+
+    /** Colonne motif : 255 caractères au plus (et champ motif des contrats, même limite). */
+    public static String motifBorne(String motif) {
+        return motif.length() <= MOTIF_MAX ? motif : motif.substring(0, MOTIF_MAX);
+    }
+
     private void changerStatut(StatutCommande nouveau, String motif, Instant maintenant) {
         this.statut = nouveau;
         this.modifieLe = maintenant;
@@ -152,6 +192,14 @@ public class Commande {
 
     public String getEmpreinteRequete() {
         return empreinteRequete;
+    }
+
+    public UUID getReservationId() {
+        return reservationId;
+    }
+
+    public UUID getPaiementId() {
+        return paiementId;
     }
 
     public Instant getCreeLe() {

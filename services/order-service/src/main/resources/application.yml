@@ -29,10 +29,17 @@ spring:
     # Accusés de réception de RabbitMQ (publisher confirms), attendus par le relais de
     # l'outbox avant de marquer un message publié. « simple » : attente explicite.
     publisher-confirm-type: simple
-
-outbox:
-  # Fréquence du relais de l'outbox.
-  intervalle: 500ms
+    listener:
+      simple:
+        # 4 messages traités en parallèle.
+        concurrency: 4
+        # Au plus 10 messages confiés d'avance à chaque consommateur.
+        prefetch: 10
+        # Un message en échec est remis dans la file (puis file morte après 4 livraisons).
+        default-requeue-rejected: true
+        # File absente (topologie pas encore importée, RabbitMQ réinitialisé) : le service
+        # démarre quand même et réessaie d'écouter toutes les 5 s, au lieu de s'arrêter.
+        missing-queues-fatal: false
 
   flyway:
     # Scripts dans src/main/resources/db/migration, appliqués au démarrage.
@@ -40,6 +47,10 @@ outbox:
 
   # Problem Details (RFC 9457) : géré par notre GestionnaireErreurs, qui remplace
   # celui de Spring Boot (le réglage spring.mvc.problemdetails n'est donc plus utile).
+
+outbox:
+  # Fréquence du relais de l'outbox.
+  intervalle: 500ms
 
 logging:
   structured:

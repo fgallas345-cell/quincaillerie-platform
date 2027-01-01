@@ -80,6 +80,66 @@ class CommandeTest {
                 .isInstanceOf(UnsupportedOperationException.class);
     }
 
+    @Test
+    void leParcoursNormalVaJusquACONFIRMEEAvecUnHistoriqueDate() {
+        Commande commande = creer(List.of(new LigneACreer(MARTEAU, "Marteau", 4_500, 1)));
+        UUID reservation = UUID.randomUUID();
+        UUID paiement = UUID.randomUUID();
+
+        commande.marquerStockReserve(reservation, MAINTENANT.plusSeconds(1));
+        commande.confirmerPaiement(paiement, MAINTENANT.plusSeconds(2));
+
+        assertThat(commande.getStatut()).isEqualTo(StatutCommande.CONFIRMEE);
+        assertThat(commande.getReservationId()).isEqualTo(reservation);
+        assertThat(commande.getPaiementId()).isEqualTo(paiement);
+        assertThat(commande.getHistorique()).extracting(HistoriqueStatut::getStatut)
+                .containsExactly(StatutCommande.EN_ATTENTE, StatutCommande.STOCK_RESERVE, StatutCommande.CONFIRMEE);
+        assertThat(commande.getHistorique().getLast().getSurvenuLe()).isEqualTo(MAINTENANT.plusSeconds(2));
+    }
+
+    @Test
+    void lAnnulationGardeSonMotifDansLHistorique() {
+        Commande commande = creer(List.of(new LigneACreer(MARTEAU, "Marteau", 4_500, 1)));
+
+        commande.annuler("Stock insuffisant", MAINTENANT);
+
+        assertThat(commande.getStatut()).isEqualTo(StatutCommande.ANNULEE);
+        assertThat(commande.getHistorique().getLast().getMotif()).isEqualTo("Stock insuffisant");
+    }
+
+    @Test
+    void unMotifTropLongEstCoupeA255Caracteres() {
+        Commande commande = creer(List.of(new LigneACreer(MARTEAU, "Marteau", 4_500, 1)));
+
+        commande.annuler("x".repeat(300), MAINTENANT);
+
+        assertThat(commande.getHistorique().getLast().getMotif()).hasSize(Commande.MOTIF_MAX);
+    }
+
+    @Test
+    void uneTransitionHorsDuCycleDeVieEstRefuseeSansRienChanger() {
+        Commande commande = creer(List.of(new LigneACreer(MARTEAU, "Marteau", 4_500, 1)));
+
+        // Payer une commande dont le stock n'est pas réservé : interdit.
+        assertThatThrownBy(() -> commande.confirmerPaiement(UUID.randomUUID(), MAINTENANT))
+                .isInstanceOf(TransitionInterditeException.class)
+                .hasMessageContaining("EN_ATTENTE vers CONFIRMEE");
+        assertThat(commande.getStatut()).isEqualTo(StatutCommande.EN_ATTENTE);
+        assertThat(commande.getPaiementId()).isNull();
+        assertThat(commande.getHistorique()).hasSize(1);
+    }
+
+    @Test
+    void uneCommandeAnnuleeNeChangePlus() {
+        Commande commande = creer(List.of(new LigneACreer(MARTEAU, "Marteau", 4_500, 1)));
+        commande.annuler("Stock insuffisant", MAINTENANT);
+
+        assertThatThrownBy(() -> commande.marquerStockReserve(UUID.randomUUID(), MAINTENANT))
+                .isInstanceOf(TransitionInterditeException.class);
+        assertThatThrownBy(() -> commande.annuler("encore", MAINTENANT))
+                .isInstanceOf(TransitionInterditeException.class);
+    }
+
     private static Commande creer(List<LigneACreer> lignes) {
         return Commande.creer("client-1", "770000001", "cle-12345678", "0".repeat(64), lignes, MAINTENANT);
     }
