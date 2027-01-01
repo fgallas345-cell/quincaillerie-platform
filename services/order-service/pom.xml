@@ -116,6 +116,9 @@
     </dependencies>
 
     <build>
+        <!-- Nom du JAR sans la version (target/order-service.jar) : le Dockerfile et les
+             scripts n'ont pas à changer quand la version change. -->
+        <finalName>${project.artifactId}</finalName>
         <plugins>
             <!-- Construit un JAR exécutable (java -jar) et permet mvnw spring-boot:run -->
             <plugin>

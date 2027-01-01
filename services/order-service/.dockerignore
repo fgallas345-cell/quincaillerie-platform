@@ -1,0 +1,11 @@
+# Ce que Docker n'envoie pas au moteur de construction (le « contexte »).
+# Moins de fichiers = construction plus rapide, et aucun fichier local ne fuit dans l'image.
+target/
+.idea/
+.vscode/
+*.iml
+*.log
+.env
+.env.*
+Dockerfile
+.dockerignore
