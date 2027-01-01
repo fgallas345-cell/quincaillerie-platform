@@ -31,11 +31,11 @@ class SchemaBaseDeDonneesTests {
     private JdbcTemplate jdbc;
 
     @Test
-    void laMigrationV1EstAppliquee() {
-        Boolean succes = jdbc.queryForObject(
-                "SELECT success FROM flyway_schema_history WHERE version = '1'", Boolean.class);
+    void toutesLesMigrationsSontAppliqueesDansLOrdre() {
+        var versions = jdbc.queryForList(
+                "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class);
 
-        assertThat(succes).isTrue();
+        assertThat(versions).containsExactly("1", "2");
     }
 
     @Test
@@ -95,8 +95,8 @@ class SchemaBaseDeDonneesTests {
         OffsetDateTime maintenant = OffsetDateTime.now(ZoneOffset.UTC);
         jdbc.update("""
                 INSERT INTO commande (id, client_id, statut, telephone, montant_total,
-                                      idempotency_key, cree_le, modifie_le)
-                VALUES (?, ?, ?, '770000001', 0, ?, ?, ?)
+                                      idempotency_key, empreinte_requete, cree_le, modifie_le)
+                VALUES (?, ?, ?, '770000001', 0, ?, repeat('0', 64), ?, ?)
                 """, id, clientId, statut, cle, maintenant, maintenant);
     }
 }
