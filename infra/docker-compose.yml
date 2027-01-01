@@ -89,6 +89,39 @@ services:
       retries: 10
     restart: unless-stopped
 
+  catalog-service:
+    build:
+      context: ../services/catalog-service
+    image: quincaillerie/catalog-service:local
+    profiles: [catalog]
+    depends_on:
+      catalog-db:
+        # Attendre une base qui accepte des connexions : sinon les migrations échouent.
+        condition: service_healthy
+    environment:
+      # Dans le réseau Docker, la base s'appelle « catalog-db » et écoute sur 5432.
+      CATALOG_DB_HOST: catalog-db
+      CATALOG_DB_PORT: "5432"
+      CATALOG_DB_NAME: ${CATALOG_DB_NAME:?CATALOG_DB_NAME manquant dans .env}
+      CATALOG_DB_USER: ${CATALOG_DB_USER:?CATALOG_DB_USER manquant dans .env}
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?CATALOG_DB_PASSWORD manquant dans .env}
+    ports:
+      - "8082:8082"
+    healthcheck:
+      # wget -q --spider : vérifie la réponse sans télécharger le corps ; code de sortie
+      # non nul si le code HTTP n'est pas 2xx (503 = base indisponible).
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8082/actuator/health/readiness"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          # Node consomme bien moins qu'une JVM : 256 Mio suffisent largement.
+          memory: 256m
+    restart: unless-stopped
+
 volumes:
   order-db-data:
   catalog-db-data:

@@ -73,6 +73,18 @@ Arrêter l'infrastructure : `docker compose --env-file .env -f infra/docker-comp
 | order-service | 8081 | PostgreSQL 18.7 (5433) | `order` |
 | catalog-service | 8082 | PostgreSQL 18.7 (5434) | `catalog` |
 
+### catalog-service dans Docker
+
+```powershell
+docker compose --env-file .env -f infra/docker-compose.yml --profile catalog up -d --build
+```
+
+Les deux services ensemble : `--profile order --profile catalog`.
+
+Depuis PowerShell 5.1, toujours préciser l'encodage pour un corps JSON accentué :
+`-ContentType "application/json; charset=utf-8"`. Sans lui, PowerShell n'envoie pas de
+l'UTF-8, et le service refuse la requête (400) plutôt que d'enregistrer un texte abîmé.
+
 ### catalog-service (NestJS) en local
 
 ```powershell
