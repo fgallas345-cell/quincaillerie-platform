@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.quincaillerie.example/contrats/evenements/commande.confirmee.v1.schema.json",
+  "title": "commande.confirmee (version 1)",
+  "description": "La commande est payée : inventory-service transforme la réservation en sortie de stock définitive.",
+  "x-producteur": "order-service",
+  "x-consommateurs": [
+    "inventory-service"
+  ],
+  "allOf": [
+    {
+      "$ref": "enveloppe.schema.json"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "commande.confirmee"
+    },
+    "version": {
+      "const": 1
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "commandeId"
+      ],
+      "properties": {
+        "commandeId": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    }
+  }
+}

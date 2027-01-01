@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.quincaillerie.example/contrats/evenements/remboursement.demande.v1.schema.json",
+  "title": "remboursement.demande (version 1)",
+  "description": "Un paiement a réussi pour une commande déjà annulée : payment-service rembourse (simulation, R-04).",
+  "x-producteur": "order-service",
+  "x-consommateurs": [
+    "payment-service"
+  ],
+  "allOf": [
+    {
+      "$ref": "enveloppe.schema.json"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "remboursement.demande"
+    },
+    "version": {
+      "const": 1
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "commandeId",
+        "paiementId"
+      ],
+      "properties": {
+        "commandeId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "paiementId": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    }
+  }
+}

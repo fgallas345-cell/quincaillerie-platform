@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.quincaillerie.example/contrats/evenements/commande.annulee.v1.schema.json",
+  "title": "commande.annulee (version 1)",
+  "description": "La commande est annulée : inventory-service libère la réservation, ou reprend le stock si la commande était déjà confirmée. Peut arriver AVANT commande.creee (ordre non garanti) : inventory-service la retient et ne réservera rien.",
+  "x-producteur": "order-service",
+  "x-consommateurs": [
+    "inventory-service"
+  ],
+  "allOf": [
+    {
+      "$ref": "enveloppe.schema.json"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "commande.annulee"
+    },
+    "version": {
+      "const": 1
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "commandeId",
+        "motif"
+      ],
+      "properties": {
+        "commandeId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "motif": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.quincaillerie.example/contrats/evenements/paiement.echoue.v1.schema.json",
+  "title": "paiement.echoue (version 1)",
+  "description": "Le paiement est refusé : order-service annule la commande, et le stock réservé est libéré.",
+  "x-producteur": "payment-service",
+  "x-consommateurs": [
+    "order-service"
+  ],
+  "allOf": [
+    {
+      "$ref": "enveloppe.schema.json"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "paiement.echoue"
+    },
+    "version": {
+      "const": 1
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "commandeId",
+        "motif"
+      ],
+      "properties": {
+        "commandeId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "motif": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "contrats-evenements",
+  "version": "1.0.0",
+  "description": "Contrats des événements échangés par RabbitMQ (JSON Schema) et leur vérification",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test verifier.test.mjs"
+  },
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "devDependencies": {
+    "ajv": "8.21.0",
+    "ajv-formats": "3.0.1"
+  }
+}

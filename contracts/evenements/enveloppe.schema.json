@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.quincaillerie.example/contrats/evenements/enveloppe.schema.json",
+  "title": "Enveloppe commune à tous les événements",
+  "description": "Chaque message publié sur l'exchange commerce.events a cette forme (cahier des charges, section Événements). Un consommateur ignore les champs qu'il ne connaît pas : ajouter un champ est permis sans changer de version ; en retirer un ou changer son sens impose une nouvelle version.",
+  "type": "object",
+  "required": ["eventId", "type", "version", "occurredAt", "correlationId", "data"],
+  "properties": {
+    "eventId": {
+      "description": "Identifiant unique du message. Les consommateurs l'enregistrent pour ignorer un doublon (idempotence, R-05).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "type": {
+      "description": "Nom de l'événement, identique à la clé de routage RabbitMQ.",
+      "type": "string",
+      "enum": [
+        "produit.cree",
+        "commande.creee",
+        "stock.reserve",
+        "stock.refuse",
+        "paiement.demande",
+        "paiement.reussi",
+        "paiement.echoue",
+        "commande.confirmee",
+        "commande.annulee",
+        "remboursement.demande"
+      ]
+    },
+    "version": {
+      "description": "Version du contenu « data » de ce type d'événement.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "occurredAt": {
+      "description": "Date à laquelle le fait s'est produit, en UTC (ISO 8601, suffixe Z).",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "correlationId": {
+      "description": "Identifiant commun à tous les logs et messages d'une même commande (mêmes règles que l'en-tête X-Correlation-Id).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]{8,64}$"
+    },
+    "data": {
+      "description": "Contenu propre au type d'événement, décrit par son propre schéma.",
+      "type": "object"
+    }
+  }
+}

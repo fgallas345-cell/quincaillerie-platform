@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.quincaillerie.example/contrats/evenements/stock.refuse.v1.schema.json",
+  "title": "stock.refuse (version 1)",
+  "description": "Au moins un produit manque : rien n’est réservé (tout ou rien, EF-05), order-service annule la commande.",
+  "x-producteur": "inventory-service",
+  "x-consommateurs": [
+    "order-service"
+  ],
+  "allOf": [
+    {
+      "$ref": "enveloppe.schema.json"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "stock.refuse"
+    },
+    "version": {
+      "const": 1
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "commandeId",
+        "produitsManquants"
+      ],
+      "properties": {
+        "commandeId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "produitsManquants": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "produitId",
+              "quantiteDemandee",
+              "quantiteDisponible"
+            ],
+            "properties": {
+              "produitId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "quantiteDemandee": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "quantiteDisponible": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

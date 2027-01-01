@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.quincaillerie.example/contrats/evenements/paiement.demande.v1.schema.json",
+  "title": "paiement.demande (version 1)",
+  "description": "Le stock est réservé : payment-service lance le paiement simulé. Le téléphone est une donnée personnelle : jamais complet dans les logs.",
+  "x-producteur": "order-service",
+  "x-consommateurs": [
+    "payment-service"
+  ],
+  "allOf": [
+    {
+      "$ref": "enveloppe.schema.json"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "paiement.demande"
+    },
+    "version": {
+      "const": 1
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "commandeId",
+        "montant",
+        "telephone"
+      ],
+      "properties": {
+        "commandeId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "montant": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "telephone": {
+          "type": "string",
+          "pattern": "^\\+?[0-9]{9,15}$"
+        }
+      }
+    }
+  }
+}

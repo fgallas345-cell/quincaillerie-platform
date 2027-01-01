@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.quincaillerie.example/contrats/evenements/produit.cree.v1.schema.json",
+  "title": "produit.cree (version 1)",
+  "description": "Un produit vient d’être créé au catalogue : inventory-service lui ouvre une fiche de stock, à zéro.",
+  "x-producteur": "catalog-service",
+  "x-consommateurs": [
+    "inventory-service"
+  ],
+  "allOf": [
+    {
+      "$ref": "enveloppe.schema.json"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "produit.cree"
+    },
+    "version": {
+      "const": 1
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "produitId",
+        "reference"
+      ],
+      "properties": {
+        "produitId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "reference": {
+          "type": "string",
+          "pattern": "^[A-Z0-9-]{3,50}$"
+        }
+      }
+    }
+  }
+}

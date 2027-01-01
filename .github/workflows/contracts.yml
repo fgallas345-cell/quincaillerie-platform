@@ -1,0 +1,48 @@
+# Vérification des contrats d'événements (contracts/) et de la topologie RabbitMQ.
+# Rapide (quelques secondes) : lancée à chaque pull request, comme les autres workflows.
+
+name: contracts
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - "contracts/**"
+      - "infra/rabbitmq/**"
+      - ".github/workflows/contracts.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verifier:
+    # Nom unique : la protection de main identifie un contrôle par le nom du job seul.
+    name: "Contrats : schémas et topologie"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Installer Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.24.0"
+          cache: npm
+          cache-dependency-path: contracts/package-lock.json
+
+      - name: Installer le validateur (exactement le lock)
+        run: npm ci --no-audit --no-fund
+
+      - name: Vérifier les contrats et la topologie
+        run: npm test

@@ -1,0 +1,11 @@
+{
+  "eventId": "0f0e0d0c-0b0a-4908-8706-050403020105",
+  "type": "paiement.reussi",
+  "version": 1,
+  "occurredAt": "2027-01-15T10:32:00Z",
+  "correlationId": "c1a7f0a2-6a0e-4b8e-8a53-3f1f8f0b9d42",
+  "data": {
+    "commandeId": "7f3dd6fb-e1c4-411a-b3a1-c347add01574",
+    "paiementId": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.quincaillerie.example/contrats/evenements/stock.reserve.v1.schema.json",
+  "title": "stock.reserve (version 1)",
+  "description": "Tout le stock de la commande est réservé : order-service passe la commande en STOCK_RESERVE et demande le paiement.",
+  "x-producteur": "inventory-service",
+  "x-consommateurs": [
+    "order-service"
+  ],
+  "allOf": [
+    {
+      "$ref": "enveloppe.schema.json"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "stock.reserve"
+    },
+    "version": {
+      "const": 1
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "commandeId",
+        "reservationId"
+      ],
+      "properties": {
+        "commandeId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "reservationId": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    }
+  }
+}

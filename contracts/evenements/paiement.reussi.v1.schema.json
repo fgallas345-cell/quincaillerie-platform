@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.quincaillerie.example/contrats/evenements/paiement.reussi.v1.schema.json",
+  "title": "paiement.reussi (version 1)",
+  "description": "Le paiement a réussi : order-service confirme la commande (ou demande un remboursement si elle a été annulée entre-temps, R-04).",
+  "x-producteur": "payment-service",
+  "x-consommateurs": [
+    "order-service"
+  ],
+  "allOf": [
+    {
+      "$ref": "enveloppe.schema.json"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "paiement.reussi"
+    },
+    "version": {
+      "const": 1
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "commandeId",
+        "paiementId"
+      ],
+      "properties": {
+        "commandeId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "paiementId": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    }
+  }
+}
