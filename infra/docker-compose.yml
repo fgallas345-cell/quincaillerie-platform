@@ -60,6 +60,12 @@ services:
       # Pas de depends_on vers lui : order-service doit démarrer et répondre même
       # catalogue arrêté (503 sur la création, lectures de commandes intactes).
       CATALOG_URL: http://catalog-service:8082
+      # RabbitMQ, pour publier les événements de l'outbox. Pas de depends_on non plus : si
+      # RabbitMQ est arrêté, les commandes sont acceptées et leurs événements attendent dans
+      # l'outbox (R-06).
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?RABBITMQ_USER manquant dans .env}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD manquant dans .env}
     ports:
       - "8081:8081"
     healthcheck:
