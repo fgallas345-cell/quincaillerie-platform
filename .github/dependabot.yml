@@ -24,3 +24,28 @@ updates:
     directory: /
     schedule:
       interval: weekly
+
+  # Dépendances Node de catalog-service (package.json) et son image de base
+  - package-ecosystem: npm
+    directory: /services/catalog-service
+    schedule:
+      interval: weekly
+    groups:
+      mineures:
+        update-types: [minor, patch]
+  - package-ecosystem: docker
+    directory: /services/catalog-service
+    schedule:
+      interval: weekly
+
+  # Validateur des contrats d'événements
+  - package-ecosystem: npm
+    directory: /contracts
+    schedule:
+      interval: weekly
+
+  # Images du fichier Compose (PostgreSQL, RabbitMQ, curl)
+  - package-ecosystem: docker-compose
+    directory: /infra
+    schedule:
+      interval: weekly
