@@ -35,9 +35,13 @@ RUN java -Djarmode=tools -jar target/order-service.jar extract --layers --destin
 # ---------- Étape 2 : exécuter ----------
 FROM eclipse-temurin:25.0.5_8-jre-alpine-3.24 AS runtime
 
+# Correctifs de sécurité d'Alpine publiés après la construction de l'image de base
+# (failles trouvées par Trivy dans openssl et busybox). --no-cache : pas d'index apk
+# laissé dans l'image.
 # Utilisateur sans privilèges : si une faille permettait d'exécuter du code dans le
 # conteneur, l'attaquant ne serait pas root.
-RUN addgroup -S app && adduser -S -G app app
+RUN apk upgrade --no-cache \
+    && addgroup -S app && adduser -S -G app app
 WORKDIR /app
 
 # Du plus stable au plus changeant : Docker réutilise les couches du haut.

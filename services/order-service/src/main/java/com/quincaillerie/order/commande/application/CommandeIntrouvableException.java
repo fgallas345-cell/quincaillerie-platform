@@ -1,5 +1,7 @@
 package com.quincaillerie.order.commande.application;
 
+import java.io.Serial;
+
 import java.util.UUID;
 
 import com.quincaillerie.order.commun.TypesProbleme;
@@ -12,6 +14,9 @@ import org.springframework.web.ErrorResponseException;
  * 403 révélerait qu'elle existe (cahier des charges, R-10).
  */
 public class CommandeIntrouvableException extends ErrorResponseException {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     public CommandeIntrouvableException(UUID id) {
         super(HttpStatus.NOT_FOUND, probleme(id), null);

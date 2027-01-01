@@ -46,7 +46,9 @@ chore: initialiser le dépôt
 ## 3. Une pull request par branche
 
 - La PR décrit le quoi, le pourquoi et comment vérifier (voir le modèle).
-- La CI doit être verte : lint, tests, build, analyse de vulnérabilités.
+- La CI doit être verte : lint, tests, build, analyse de vulnérabilités (voir l'ADR-0004).
+  Avant de pousser, lancer la même vérification en local :
+  `cd services/order-service; .\mvnw.cmd verify`.
 - On relit sa propre PR ligne par ligne avant de fusionner.
 - Fusion par **squash** : un sujet = un commit propre sur `main`. La branche est ensuite supprimée.
 
