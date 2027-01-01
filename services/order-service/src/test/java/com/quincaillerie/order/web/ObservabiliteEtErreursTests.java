@@ -125,6 +125,10 @@ class ObservabiliteEtErreursTests {
         MvcTestResult reponse = passer("{ pas du json", "cle-valide-0002");
 
         assertThat(reponse).hasStatus(HttpStatus.BAD_REQUEST).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+        // Un message qui aide, et pas seulement « Failed to read request ».
+        assertThat(reponse).bodyJson().extractingPath("$.type")
+                .isEqualTo("https://api.quincaillerie.example/problemes/donnees-invalides");
+        assertThat(reponse).bodyJson().extractingPath("$.detail").asString().contains("JSON mal formé");
     }
 
     // ---------- Logs JSON ----------

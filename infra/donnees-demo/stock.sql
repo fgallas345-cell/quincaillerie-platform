@@ -18,3 +18,15 @@ INSERT INTO article_stock (produit_id, quantite_physique, quantite_reservee, mod
   ('30000000-0000-4000-8000-000000000007', 8, 0, now(), 0),    -- Peinture blanche
   ('30000000-0000-4000-8000-000000000008', 0, 0, now(), 0)     -- Perceuse (retirée)
 ON CONFLICT DO NOTHING;
+
+-- Seuils d'alerte de démonstration (EF-14). Seulement là où aucun seuil n'est fixé (0) :
+-- rejouer ce fichier n'écrase jamais un seuil choisi par le gérant.
+UPDATE article_stock SET seuil_alerte = v.seuil
+FROM (VALUES
+  ('30000000-0000-4000-8000-000000000001'::uuid, 10),  -- Marteau
+  ('30000000-0000-4000-8000-000000000003'::uuid, 40),  -- Ciment
+  ('30000000-0000-4000-8000-000000000004'::uuid, 2),   -- Brouette
+  ('30000000-0000-4000-8000-000000000006'::uuid, 5),   -- Robinet d'arrêt
+  ('30000000-0000-4000-8000-000000000007'::uuid, 5)    -- Peinture
+) AS v(produit_id, seuil)
+WHERE article_stock.produit_id = v.produit_id AND article_stock.seuil_alerte = 0;

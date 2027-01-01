@@ -146,7 +146,7 @@ qu'ajouter ce qui manque).
 
 ### inventory-service (stock et réservations)
 
-inventory-service n'a pas d'API publique pour l'instant : il écoute `commande.creee` dans
+inventory-service écoute `commande.creee` dans
 la file `inventory-service.evenements`, réserve tout le stock de la commande ou rien, et
 répond `stock.reserve` ou `stock.refuse` (via son outbox). Ensuite, `commande.confirmee` fait
 sortir le stock réservé du magasin et `commande.annulee` le libère.
@@ -162,6 +162,20 @@ Stock de démonstration (après un premier démarrage, pour que les tables exist
 docker compose --env-file .env -f infra/docker-compose.yml cp infra/donnees-demo/stock.sql inventory-db:/tmp/stock.sql
 docker compose --env-file .env -f infra/docker-compose.yml exec inventory-db psql -U inventory_user -d inventory_db -f /tmp/stock.sql
 ```
+
+API du gérant (EF-10, EF-14), en-têtes provisoires `X-Role: GERANT` et `X-Utilisateur-Id`
+jusqu'au lot 5 ; documentation : http://localhost:8083/swagger-ui.html
+
+| Route | Rôle |
+|---|---|
+| `GET /api/v1/stocks?sousSeuil=true` | le stock, ou seulement les articles sous leur seuil d'alerte |
+| `GET /api/v1/stocks/{produitId}` | un article et ses 20 derniers mouvements |
+| `POST /api/v1/stocks/{produitId}/mouvements` | ajuster : `{ "variation": 20, "motif": "Réception" }` (jamais sous le réservé : 409) |
+| `PATCH /api/v1/stocks/{produitId}` | fixer le seuil : `{ "seuilAlerte": 5 }` |
+
+Chaque changement du stock physique est un mouvement, avec son auteur, sa date et son motif :
+les ajustements du gérant, et les ventes (commande confirmée). En PowerShell 5.1, envoyer les
+accents avec `-ContentType "application/json; charset=utf-8"`, sinon la requête est refusée (400).
 
 La brouette de démonstration n'a qu'un exemplaire : deux commandes simultanées montrent
 qu'une seule obtient la réservation (R-09).

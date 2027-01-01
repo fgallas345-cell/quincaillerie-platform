@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.validation.method.ParameterErrors;
@@ -77,6 +78,22 @@ public class GestionnaireErreurs extends ResponseEntityExceptionHandler {
             }
         }
         return reponseDonneesInvalides(erreurs, ex, headers, request);
+    }
+
+    /**
+     * Corps illisible : JSON mal formé, valeur du mauvais type (texte au lieu d'un nombre), ou
+     * octets qui ne sont pas de l'UTF-8 (curl ou PowerShell sous Windows sans charset=utf-8).
+     * Sans ce message, l'appelant ne recevait que « Failed to read request ».
+     */
+    @Override
+    protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException ex,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        var probleme = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+                "Corps de la requête illisible : JSON mal formé, valeur du mauvais type, ou texte qui n'est pas "
+                        + "encodé en UTF-8 (ajouter « charset=utf-8 » au Content-Type si besoin).");
+        probleme.setType(TypesProbleme.DONNEES_INVALIDES);
+        probleme.setTitle("Données invalides");
+        return handleExceptionInternal(ex, probleme, headers, HttpStatus.BAD_REQUEST, request);
     }
 
     /** Toute erreur imprévue : 500, détail dans les logs, rien de technique dans la réponse. */
