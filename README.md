@@ -115,6 +115,22 @@ qu'order-service.
 Vérifications (les mêmes qu'en CI) : `npm run lint`, `npm run format:check`,
 `npm run typecheck`, `npm test`, `npm run test:e2e` (Docker requis), `npm run build`.
 
+### Toute la plateforme et la recette R-08
+
+```powershell
+docker compose --env-file .env -f infra/docker-compose.yml --profile plateforme up -d --build
+.\infra\recette\r08.ps1
+```
+
+Le profil `plateforme` démarre les deux services et leurs bases. Le script `r08.ps1` rejoue
+la recette R-08 du cahier des charges : il charge les produits de démonstration
+(`infra/donnees-demo/catalogue.sql`), arrête catalog-service, vérifie qu'order-service répond
+503 rapidement sans créer de commande, puis relance le catalogue et vérifie la reprise. Il
+affiche OK ou ÉCHEC pour chaque critère (code de sortie 1 en cas d'échec).
+
+Les produits de démonstration ne sont jamais chargés par une migration : ils n'ont rien à
+faire en production.
+
 ## Organisation du dépôt
 
 ```

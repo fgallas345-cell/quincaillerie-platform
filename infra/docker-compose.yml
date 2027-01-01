@@ -4,7 +4,10 @@
 #   docker compose --env-file .env -f infra/docker-compose.yml --profile order up -d
 #
 # Les profils permettent de ne démarrer que ce dont le lot en cours a besoin
-# (risque « machine trop lente » du cahier des charges).
+# (risque « machine trop lente » du cahier des charges) :
+#   --profile order      : order-service et sa base
+#   --profile catalog    : catalog-service et sa base
+#   --profile plateforme : tout
 
 name: quincaillerie
 
@@ -13,7 +16,7 @@ services:
     # Version figée (majeure.mineure) : jamais « latest », pour que tout le monde,
     # CI comprise, ait exactement la même base.
     image: postgres:18.7-alpine
-    profiles: [order]
+    profiles: [order, plateforme]
     environment:
       POSTGRES_DB: ${ORDER_DB_NAME:?ORDER_DB_NAME manquant dans .env}
       POSTGRES_USER: ${ORDER_DB_USER:?ORDER_DB_USER manquant dans .env}
@@ -38,7 +41,7 @@ services:
     build:
       context: ../services/order-service
     image: quincaillerie/order-service:local
-    profiles: [order]
+    profiles: [order, plateforme]
     depends_on:
       order-db:
         # Attendre que la base soit « healthy », pas seulement démarrée :
@@ -52,6 +55,10 @@ services:
       ORDER_DB_NAME: ${ORDER_DB_NAME:?ORDER_DB_NAME manquant dans .env}
       ORDER_DB_USER: ${ORDER_DB_USER:?ORDER_DB_USER manquant dans .env}
       ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:?ORDER_DB_PASSWORD manquant dans .env}
+      # Le catalogue, joint par son nom de service dans le réseau Docker (lot 3).
+      # Pas de depends_on vers lui : order-service doit démarrer et répondre même
+      # catalogue arrêté (503 sur la création, lectures de commandes intactes).
+      CATALOG_URL: http://catalog-service:8082
     ports:
       - "8081:8081"
     healthcheck:
@@ -73,7 +80,7 @@ services:
   catalog-db:
     # Une base par service (ADR-0003) : même image figée que order-db, instance séparée.
     image: postgres:18.7-alpine
-    profiles: [catalog]
+    profiles: [catalog, plateforme]
     environment:
       POSTGRES_DB: ${CATALOG_DB_NAME:?CATALOG_DB_NAME manquant dans .env}
       POSTGRES_USER: ${CATALOG_DB_USER:?CATALOG_DB_USER manquant dans .env}
@@ -93,7 +100,7 @@ services:
     build:
       context: ../services/catalog-service
     image: quincaillerie/catalog-service:local
-    profiles: [catalog]
+    profiles: [catalog, plateforme]
     depends_on:
       catalog-db:
         # Attendre une base qui accepte des connexions : sinon les migrations échouent.
