@@ -28,6 +28,10 @@ public class TestcontainersConfiguration {
     /** La file qu'order-service écoute, et sa file morte : mêmes réglages que definitions.json. */
     public static final String FILE_ORDER = "order-service.evenements";
     public static final String FILE_MORTE = "order-service.evenements.dlq";
+    /** File d'attente des nouvelles tentatives (ADR-0010). */
+    public static final String FILE_ATTENTE = "order-service.evenements.attente";
+    /** 500 ms au lieu des 10 s de definitions.json : même mécanisme, tests rapides. */
+    public static final int DELAI_ATTENTE_MS = 500;
 
     @Bean
     @ServiceConnection
@@ -61,7 +65,12 @@ public class TestcontainersConfiguration {
                 .deadLetterRoutingKey(FILE_MORTE)
                 .build();
         Queue fileMorte = QueueBuilder.durable(FILE_MORTE).quorum().build();
-        return new Declarables(exchange, lettresMortes, file, tout, fileOrder, fileMorte,
+        Queue fileAttente = QueueBuilder.durable(FILE_ATTENTE).quorum()
+                .ttl(DELAI_ATTENTE_MS)
+                .deadLetterExchange("")
+                .deadLetterRoutingKey(FILE_ORDER)
+                .build();
+        return new Declarables(exchange, lettresMortes, file, tout, fileOrder, fileMorte, fileAttente,
                 BindingBuilder.bind(fileMorte).to(lettresMortes).with(FILE_MORTE),
                 lier(fileOrder, exchange, "stock.reserve"), lier(fileOrder, exchange, "stock.refuse"),
                 lier(fileOrder, exchange, "paiement.reussi"), lier(fileOrder, exchange, "paiement.echoue"));

@@ -13,6 +13,7 @@ import org.slf4j.MDC;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -21,13 +22,12 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Lit la file inventory-service.evenements et distribue chaque message selon son type.
  *
- * <p>Accusé de réception (ack) automatique : si la méthode se termine normalement, le message
- * est retiré de la file ; si elle lève une exception, il est relivré. La file quorum compte les
- * livraisons : au-delà de 4, le message part dans la file morte (ADR-0007).
- *
- * <p>Un message qui ne pourra JAMAIS être traité (illisible, type inconnu, champ obligatoire
- * absent) est rejeté sans nouvelle tentative : il va tout de suite dans la file morte, où il reste
- * visible, au lieu d'être relivré pour rien.
+ * <p>Accusé de réception automatique : méthode terminée normalement, le message est retiré de la
+ * file. Un échec passager (base indisponible...) est reporté : copie dans la file « .attente »,
+ * nouvel essai 10 s plus tard, file morte après 5 tentatives (ADR-0010). Un message qui ne pourra
+ * JAMAIS être traité (illisible, type inconnu, champ absent) va directement dans la file morte.
+ * Filet de sécurité : si même le report échoue (RabbitMQ injoignable), le message est relivré, et
+ * la file quorum l'envoie en file morte au-delà de 4 livraisons (ADR-0007).
  */
 @Component
 public class ConsommateurEvenements {
@@ -36,10 +36,15 @@ public class ConsommateurEvenements {
 
     private final ServiceReservation reservation;
     private final JsonMapper json;
+    private final NouvellesTentatives tentatives;
+    private final String file;
 
-    public ConsommateurEvenements(ServiceReservation reservation, JsonMapper json) {
+    public ConsommateurEvenements(ServiceReservation reservation, JsonMapper json, NouvellesTentatives tentatives,
+                                  @Value("${inventory.file-evenements:inventory-service.evenements}") String file) {
         this.reservation = reservation;
         this.json = json;
+        this.tentatives = tentatives;
+        this.file = file;
     }
 
     @RabbitListener(queues = "${inventory.file-evenements:inventory-service.evenements}")
@@ -60,6 +65,12 @@ public class ConsommateurEvenements {
         } catch (IllegalArgumentException | JacksonException e) {
             LOG.atError().addKeyValue("type", type).log("Événement invalide : envoyé dans la file morte", e);
             throw new AmqpRejectAndDontRequeueException("Événement invalide", e);
+        } catch (AmqpRejectAndDontRequeueException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            // Échec passager (base indisponible, conflit persistant...) : nouvel essai espacé
+            // (ADR-0010), pas une relivraison immédiate qui échouerait de la même façon.
+            tentatives.reporter(message, file, e);
         } finally {
             MDC.remove(Correlation.CLE_MDC);
         }

@@ -55,6 +55,11 @@ commande:
   # Fréquence de la tâche qui annule les commandes impayées.
   intervalle-expiration: 1m
 
+messagerie:
+  # Nouvelles tentatives espacées d'un message en échec passager (ADR-0010) : le délai entre
+  # deux tentatives est celui de la file « .attente » (10 s, infra/rabbitmq/definitions.json).
+  tentatives-max: 5
+
 outbox:
   # Fréquence du relais de l'outbox.
   intervalle: 500ms

@@ -39,6 +39,11 @@ spring:
         # démarre quand même et réessaie d'écouter toutes les 5 s, au lieu de s'arrêter.
         missing-queues-fatal: false
 
+messagerie:
+  # Nouvelles tentatives espacées d'un message en échec passager (ADR-0010) : le délai entre
+  # deux tentatives est celui de la file « .attente » (10 s, infra/rabbitmq/definitions.json).
+  tentatives-max: 5
+
 outbox:
   intervalle: 500ms
 

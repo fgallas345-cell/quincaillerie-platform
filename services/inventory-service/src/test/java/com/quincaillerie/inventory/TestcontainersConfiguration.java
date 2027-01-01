@@ -25,6 +25,10 @@ public class TestcontainersConfiguration {
 
     public static final String FILE_INVENTORY = "inventory-service.evenements";
     public static final String FILE_MORTE = "inventory-service.evenements.dlq";
+    /** File d'attente des nouvelles tentatives (ADR-0010). */
+    public static final String FILE_ATTENTE = "inventory-service.evenements.attente";
+    /** 500 ms au lieu des 10 s de definitions.json : même mécanisme, tests rapides. */
+    public static final int DELAI_ATTENTE_MS = 500;
     /** File de test : reçoit les réponses du service (stock.reserve, stock.refuse). */
     public static final String FILE_REPONSES = "test.reponses-du-stock";
 
@@ -50,8 +54,13 @@ public class TestcontainersConfiguration {
                 .deadLetterRoutingKey(FILE_MORTE)
                 .build();
         Queue fileMorte = QueueBuilder.durable(FILE_MORTE).quorum().build();
+        Queue fileAttente = QueueBuilder.durable(FILE_ATTENTE).quorum()
+                .ttl(DELAI_ATTENTE_MS)
+                .deadLetterExchange("")
+                .deadLetterRoutingKey(FILE_INVENTORY)
+                .build();
         Queue reponses = QueueBuilder.durable(FILE_REPONSES).quorum().build();
-        return new Declarables(evenements, lettresMortes, file, fileMorte, reponses,
+        return new Declarables(evenements, lettresMortes, file, fileMorte, fileAttente, reponses,
                 lier(file, evenements, "commande.creee"),
                 lier(file, evenements, "commande.confirmee"),
                 lier(file, evenements, "commande.annulee"),
