@@ -82,6 +82,19 @@ npm ci               # une fois, après un clone ou un changement de package-loc
 npm run start:dev    # relance le service à chaque modification
 ```
 
+Routes (préfixe `/api/v1`) :
+
+| Route | Accès | Rôle |
+|---|---|---|
+| `GET /categories` | Public | Les 7 catégories de référence |
+| `GET /produits?recherche=&categorie=&page=&taille=` | Public | Recherche paginée (20 par page), produits actifs |
+| `GET /produits?ids=a,b,c` | Public | Plusieurs produits en un appel, désactivés compris (pour order-service) |
+| `GET /produits/{id}` | Public | Un produit |
+| `POST /produits` | Gérant | Créer |
+| `PATCH /produits/{id}` | Gérant | Modifier ou désactiver ; `version` obligatoire (verrou optimiste) |
+
+En attendant Keycloak (lot 5), le gérant se déclare par l'en-tête provisoire `X-Role: GERANT`.
+
 Vérifications (les mêmes qu'en CI) : `npm run lint`, `npm run format:check`,
 `npm run typecheck`, `npm test`, `npm run test:e2e` (Docker requis), `npm run build`.
 

@@ -1,4 +1,8 @@
-import { INestApplication, RequestMethod } from '@nestjs/common';
+import {
+  INestApplication,
+  RequestMethod,
+  ValidationPipe,
+} from '@nestjs/common';
 
 /**
  * Réglages communs de l'application, appliqués au démarrage ET dans les tests de bout en
@@ -15,6 +19,19 @@ export function configurerApplication(app: INestApplication): void {
       { path: 'actuator/health/readiness', method: RequestMethod.GET },
     ],
   });
+
+  // Validation de TOUT ce qui entre (corps, paramètres d'URL) avec les décorateurs des DTO.
+  app.useGlobalPipes(
+    new ValidationPipe({
+      // Convertit le JSON et les paramètres d'URL en instances des DTO (texte → nombre...).
+      transform: true,
+      // Retire tout champ non décrit dans le DTO...
+      whitelist: true,
+      // ...et refuse même la requête (400) : une faute de frappe (« prixx ») ne doit pas
+      // être ignorée en silence, le gérant croirait avoir modifié le prix.
+      forbidNonWhitelisted: true,
+    }),
+  );
 
   // À la réception de SIGTERM (docker stop, Kubernetes), Nest ferme proprement les
   // modules (connexions à la base, etc.) au lieu d'être coupé net.
