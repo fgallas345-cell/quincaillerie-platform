@@ -35,7 +35,8 @@ export class Produit {
   @Column({ type: 'varchar', length: 50 })
   reference: string;
 
-  @Column({ type: 'varchar', length: 200 })
+  /** Collation ICU française : tri de dictionnaire (migration 3). */
+  @Column({ type: 'varchar', length: 200, collation: 'fr-x-icu' })
   nom: string;
 
   @Column({ type: 'text', nullable: true })

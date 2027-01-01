@@ -24,11 +24,15 @@ describe('Schéma de la base (e2e)', () => {
     await app.close();
   });
 
-  it('la migration est appliquée', async () => {
+  it('les migrations sont appliquées dans l’ordre', async () => {
     const lignes: { name: string }[] = await base.query(
       'SELECT name FROM historique_migrations',
     );
-    expect(lignes.map((l) => l.name)).toEqual(['CreerCatalogue1798761600000']);
+    expect(lignes.map((l) => l.name)).toEqual([
+      'CreerCatalogue1798761600000',
+      'AjouterCategories1798765200000',
+      'TrierLesNomsEnFrancais1798768800000',
+    ]);
   });
 
   it('les entités correspondent exactement au schéma (équivalent de ddl-auto: validate)', async () => {

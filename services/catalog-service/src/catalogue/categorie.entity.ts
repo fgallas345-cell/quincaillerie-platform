@@ -24,7 +24,8 @@ export class Categorie {
   @Column({ type: 'varchar', length: 50 })
   code: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  /** Collation ICU française : tri de dictionnaire (migration 3). */
+  @Column({ type: 'varchar', length: 100, collation: 'fr-x-icu' })
   nom: string;
 
   @CreateDateColumn({ name: 'cree_le', type: 'timestamptz' })

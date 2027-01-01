@@ -3,10 +3,16 @@ import { Categorie } from '../catalogue/categorie.entity.js';
 import { Produit } from '../catalogue/produit.entity.js';
 import { ConfigBaseDeDonnees } from '../config/base-de-donnees.js';
 import { CreerCatalogue1798761600000 } from './migrations/1798761600000-creer-catalogue.js';
+import { AjouterCategories1798765200000 } from './migrations/1798765200000-ajouter-categories.js';
+import { TrierLesNomsEnFrancais1798768800000 } from './migrations/1798768800000-trier-les-noms-en-francais.js';
 
 /** Entités et migrations listées explicitement : rien n'est chargé par hasard. */
 export const ENTITES = [Categorie, Produit];
-export const MIGRATIONS = [CreerCatalogue1798761600000];
+export const MIGRATIONS = [
+  CreerCatalogue1798761600000,
+  AjouterCategories1798765200000,
+  TrierLesNomsEnFrancais1798768800000,
+];
 
 /**
  * Options de connexion TypeORM, partagées par l'application, les tests et la ligne de
