@@ -4,7 +4,10 @@ import type { DestinationStream } from 'pino';
 import { App } from 'supertest/types.js';
 import { inject } from 'vitest';
 import { modulesApplication } from '../../src/app.module.js';
-import { configurerApplication } from '../../src/app.setup.js';
+import {
+  configurerApplication,
+  OPTIONS_CREATION,
+} from '../../src/app.setup.js';
 import { JournalisationModule } from '../../src/observabilite/journalisation.module.js';
 
 /**
@@ -35,6 +38,7 @@ export async function creerApplicationDeTest(
     controllers: controleursEnPlus,
   }).compile();
   const app = module.createNestApplication<INestApplication<App>>({
+    ...OPTIONS_CREATION,
     bufferLogs: true,
   });
   configurerApplication(app);

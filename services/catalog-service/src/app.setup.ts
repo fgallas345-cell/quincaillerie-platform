@@ -1,12 +1,23 @@
 import {
   INestApplication,
+  NestApplicationOptions,
   RequestMethod,
   ValidationPipe,
 } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Logger } from 'nestjs-pino';
 import { configurerOpenApi } from './documentation/openapi.js';
 import { FiltreProblemes } from './erreurs/filtre-problemes.js';
 import { erreurDeValidation } from './erreurs/validation.js';
+import { IntercepteurUtf8 } from './securite/utf8.js';
+
+/**
+ * Options de CRÉATION de l'application, partagées par main.ts et les tests.
+ * rawBody : Nest garde les octets reçus (req.rawBody), pour vérifier l'UTF-8.
+ */
+export const OPTIONS_CREATION: NestApplicationOptions = {
+  rawBody: true,
+};
 
 /**
  * Réglages communs de l'application, appliqués au démarrage ET dans les tests de bout en
@@ -19,6 +30,13 @@ export function configurerApplication(app: INestApplication): void {
   // Express annonce « X-Powered-By: Express » dans chaque réponse : une information
   // gratuite pour qui cherche une faille connue de cette technologie. On la retire.
   app.getHttpAdapter().getInstance().disable('x-powered-by');
+
+  // Corps JSON : 100 Ko au plus (une création de produit pèse moins de 3 Ko ; un corps
+  // énorme ne sert qu'à saturer le service). Réponse 413 au-delà.
+  (app as NestExpressApplication).useBodyParser('json', { limit: '100kb' });
+
+  // Corps en UTF-8 obligatoire : refus (400) plutôt que corruption silencieuse.
+  app.useGlobalInterceptors(new IntercepteurUtf8());
 
   // Toutes les routes métier commencent par /api/v1, comme dans order-service.
   // Les sondes de santé restent à la racine, aux mêmes adresses que Spring Boot :

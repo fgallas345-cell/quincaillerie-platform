@@ -1,7 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { LoggerService } from '@nestjs/common';
 import { ecsFormat } from '@elastic/ecs-pino-format';
 import type { Params } from 'nestjs-pino';
-import type { DestinationStream } from 'pino';
+import { pino, type DestinationStream, type Logger } from 'pino';
 import { choisirCorrelationId, EN_TETE_CORRELATION } from './correlation.js';
 
 /**
@@ -31,27 +32,77 @@ export function lireOptionsJournal(env: NodeJS.ProcessEnv): OptionsJournal {
   return { format, niveau: env.LOG_LEVEL ?? 'info' };
 }
 
+/** Présentation des logs (ECS ou texte), commune à l'application et au démarrage. */
+export function presentationJournal(format: FormatJournal) {
+  return format === 'ecs'
+    ? ecsFormat({
+        serviceName: 'catalog-service',
+        // Transforme les erreurs et les requêtes HTTP en champs ECS (error.*, http.*).
+        convertErr: true,
+        convertReqRes: true,
+        // Pas d'agent Elastic APM dans ce projet (les traces passeront par OpenTelemetry).
+        apmIntegration: false,
+      })
+    : {
+        transport: {
+          target: 'pino-pretty',
+          options: { singleLine: true, translateTime: 'SYS:HH:MM:ss.l' },
+        },
+      };
+}
+
+/**
+ * Journal utilisable AVANT que Nest soit démarré : si le démarrage échoue (base
+ * injoignable, configuration invalide), l'erreur sort quand même en JSON ECS, et non dans
+ * le format coloré par défaut de Nest, illisible pour les outils de logs.
+ */
+export function creerJournalDeDemarrage(env: NodeJS.ProcessEnv): Logger {
+  let options: OptionsJournal;
+  try {
+    options = lireOptionsJournal(env);
+  } catch {
+    // LOG_FORMAT lui-même invalide : on journalise quand même, au format par défaut.
+    options = { format: 'ecs', niveau: 'info' };
+  }
+  return pino({
+    ...presentationJournal(options.format),
+    level: options.niveau,
+  });
+}
+
+/**
+ * Adapte le journal de démarrage à l'interface de logger de Nest, pour que les logs écrits
+ * pendant la création de l'application (modules initialisés, échec de connexion...) sortent
+ * en JSON. Une fois l'application créée, configurerApplication passe au logger complet de
+ * nestjs-pino, qui ajoute le correlationId des requêtes.
+ */
+export class JournalNestDeDemarrage implements LoggerService {
+  constructor(private readonly journal: Logger) {}
+
+  log(message: unknown, contexte?: string): void {
+    this.journal.info({ context: contexte }, String(message));
+  }
+  warn(message: unknown, contexte?: string): void {
+    this.journal.warn({ context: contexte }, String(message));
+  }
+  debug(message: unknown, contexte?: string): void {
+    this.journal.debug({ context: contexte }, String(message));
+  }
+  verbose(message: unknown, contexte?: string): void {
+    this.journal.trace({ context: contexte }, String(message));
+  }
+  error(message: unknown, trace?: string, contexte?: string): void {
+    this.journal.error({ context: contexte, trace }, String(message));
+  }
+  fatal(message: unknown, contexte?: string): void {
+    this.journal.fatal({ context: contexte }, String(message));
+  }
+}
+
 /** Réglages de nestjs-pino (pino + pino-http). */
 export function creerParametresJournal(options: OptionsJournal): Params {
-  const presentation =
-    options.format === 'ecs'
-      ? ecsFormat({
-          serviceName: 'catalog-service',
-          // Transforme les erreurs et les requêtes HTTP en champs ECS (error.*, http.*).
-          convertErr: true,
-          convertReqRes: true,
-          // Pas d'agent Elastic APM dans ce projet (les traces passeront par OpenTelemetry).
-          apmIntegration: false,
-        })
-      : {
-          transport: {
-            target: 'pino-pretty',
-            options: { singleLine: true, translateTime: 'SYS:HH:MM:ss.l' },
-          },
-        };
-
   const pinoHttp = {
-    ...presentation,
+    ...presentationJournal(options.format),
     level: options.niveau,
     // L'identifiant de chaque requête EST le correlationId : pino-http l'ajoute à toutes
     // les lignes de log écrites pendant cette requête, même depuis les services.
