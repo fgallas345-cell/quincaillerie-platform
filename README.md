@@ -72,6 +72,7 @@ Arrêter l'infrastructure : `docker compose --env-file .env -f infra/docker-comp
 |---|---|---|---|
 | order-service | 8081 | PostgreSQL 18.7 (5433) | `order` |
 | catalog-service | 8082 | PostgreSQL 18.7 (5434) | `catalog` |
+| inventory-service | 8083 | PostgreSQL 18.7 (5435) | `inventory` |
 
 ### catalog-service dans Docker
 
@@ -127,6 +128,23 @@ service, files mortes) est dans `infra/rabbitmq/definitions.json`, importée au 
 le conteneur `rabbitmq-topologie`. Les contrats des événements sont dans `contracts/`
 (`npm test` pour les vérifier).
 
+### inventory-service (stock et réservations)
+
+inventory-service n'a pas d'API publique pour l'instant : il écoute `commande.creee` dans
+la file `inventory-service.evenements`, réserve tout le stock de la commande ou rien, et
+répond `stock.reserve` ou `stock.refuse` (via son outbox). Un message rejoué n'est traité
+qu'une fois (table `evenement_traite`) ; un message illisible part dans la file morte.
+
+Stock de démonstration (après un premier démarrage, pour que les tables existent) :
+
+```powershell
+docker compose --env-file .env -f infra/docker-compose.yml cp infra/donnees-demo/stock.sql inventory-db:/tmp/stock.sql
+docker compose --env-file .env -f infra/docker-compose.yml exec inventory-db psql -U inventory_user -d inventory_db -f /tmp/stock.sql
+```
+
+La brouette de démonstration n'a qu'un exemplaire : deux commandes simultanées montrent
+qu'une seule obtient la réservation (R-09).
+
 ### Toute la plateforme et la recette R-08
 
 ```powershell
@@ -134,7 +152,7 @@ docker compose --env-file .env -f infra/docker-compose.yml --profile plateforme 
 .\infra\recette\r08.ps1
 ```
 
-Le profil `plateforme` démarre les deux services et leurs bases. Le script `r08.ps1` rejoue
+Le profil `plateforme` démarre tous les services, leurs bases et RabbitMQ. Le script `r08.ps1` rejoue
 la recette R-08 du cahier des charges : il charge les produits de démonstration
 (`infra/donnees-demo/catalogue.sql`), arrête catalog-service, vérifie qu'order-service répond
 503 rapidement sans créer de commande, puis relance le catalogue et vérifie la reprise. Il

@@ -7,6 +7,7 @@
 # (risque « machine trop lente » du cahier des charges) :
 #   --profile order      : order-service et sa base
 #   --profile catalog    : catalog-service et sa base
+#   --profile inventory  : inventory-service et sa base
 #   --profile messagerie : RabbitMQ
 #   --profile plateforme : tout
 
@@ -136,6 +137,63 @@ services:
           memory: 256m
     restart: unless-stopped
 
+  inventory-db:
+    image: postgres:18.7-alpine
+    profiles: [inventory, plateforme]
+    environment:
+      POSTGRES_DB: ${INVENTORY_DB_NAME:?INVENTORY_DB_NAME manquant dans .env}
+      POSTGRES_USER: ${INVENTORY_DB_USER:?INVENTORY_DB_USER manquant dans .env}
+      POSTGRES_PASSWORD: ${INVENTORY_DB_PASSWORD:?INVENTORY_DB_PASSWORD manquant dans .env}
+    ports:
+      # 5435 côté machine : 5433 et 5434 sont déjà pris par order-db et catalog-db.
+      - "${INVENTORY_DB_PORT:-5435}:5432"
+    volumes:
+      - inventory-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  inventory-service:
+    build:
+      context: ../services/inventory-service
+    image: quincaillerie/inventory-service:local
+    profiles: [inventory, plateforme]
+    depends_on:
+      inventory-db:
+        condition: service_healthy
+      # inventory-service ÉCOUTE la file « inventory-service.evenements » : elle doit exister
+      # avant. On attend donc que la topologie soit importée. « required: false » : sans le
+      # profil messagerie (profil inventory seul), le service démarre quand même et se
+      # reconnecte tout seul quand RabbitMQ arrive.
+      rabbitmq-topologie:
+        condition: service_completed_successfully
+        required: false
+    environment:
+      INVENTORY_DB_HOST: inventory-db
+      INVENTORY_DB_PORT: "5432"
+      INVENTORY_DB_NAME: ${INVENTORY_DB_NAME:?INVENTORY_DB_NAME manquant dans .env}
+      INVENTORY_DB_USER: ${INVENTORY_DB_USER:?INVENTORY_DB_USER manquant dans .env}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?INVENTORY_DB_PASSWORD manquant dans .env}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?RABBITMQ_USER manquant dans .env}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD manquant dans .env}
+    ports:
+      - "8083:8083"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8083/actuator/health/readiness | grep -q UP"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    restart: unless-stopped
+
   rabbitmq:
     # Courtier de messages : les événements entre services passent par l'exchange
     # « commerce.events » (cahier des charges). « management » : interface web d'administration.
@@ -194,4 +252,5 @@ services:
 volumes:
   order-db-data:
   catalog-db-data:
+  inventory-db-data:
   rabbitmq-data:
