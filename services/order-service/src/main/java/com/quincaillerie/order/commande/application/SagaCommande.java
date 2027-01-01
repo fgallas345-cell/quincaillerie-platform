@@ -3,6 +3,7 @@ package com.quincaillerie.order.commande.application;
 import java.time.Clock;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import com.quincaillerie.order.commande.domaine.Commande;
 import com.quincaillerie.order.commande.domaine.CommandeRepository;
@@ -17,8 +18,10 @@ import com.quincaillerie.order.evenements.EvenementsSaga.StockRefuse;
 import com.quincaillerie.order.evenements.EvenementsSaga.StockReserve;
 import com.quincaillerie.order.evenements.Outbox;
 import com.quincaillerie.order.evenements.RegistreIdempotence;
+import com.quincaillerie.order.web.FiltreCorrelationId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -34,6 +37,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * paiement.reussi  STOCK_RESERVE → CONFIRMEE      publie commande.confirmee
  * paiement.echoue  STOCK_RESERVE → ANNULEE        publie commande.annulee (libère le stock)
  * paiement.reussi  ANNULEE       reste ANNULEE    publie remboursement.demande (R-04)
+ * délai dépassé    STOCK_RESERVE → ANNULEE        publie commande.annulee (R-03, tâche planifiée)
+ * annulation       EN_ATTENTE ou STOCK_RESERVE → ANNULEE, publie commande.annulee (EF-08)
  * </pre>
  *
  * <p>Chaque message est traité dans UNE transaction : idempotence, changement de statut, message
@@ -48,19 +53,24 @@ public class SagaCommande {
     /** Au-delà, l'échec remonte : le message sera relivré par RabbitMQ (puis file morte). */
     static final int ESSAIS_MAX = 5;
     static final String MOTIF_STOCK = "Stock insuffisant";
+    static final String MOTIF_DELAI = "Délai de paiement dépassé";
+    static final String MOTIF_CLIENT = "Annulée par le client";
+    static final String MOTIF_GERANT = "Annulée par le gérant";
 
     private final CommandeRepository commandes;
     private final RegistreIdempotence registre;
     private final Outbox outbox;
     private final Clock horloge;
+    private final ProprietesCommande proprietes;
     private final TransactionTemplate transaction;
 
     public SagaCommande(CommandeRepository commandes, RegistreIdempotence registre, Outbox outbox, Clock horloge,
-                        PlatformTransactionManager gestionnaire) {
+                        ProprietesCommande proprietes, PlatformTransactionManager gestionnaire) {
         this.commandes = commandes;
         this.registre = registre;
         this.outbox = outbox;
         this.horloge = horloge;
+        this.proprietes = proprietes;
         this.transaction = new TransactionTemplate(gestionnaire);
     }
 
@@ -68,12 +78,13 @@ public class SagaCommande {
         traiter(eventId, StockReserve.TYPE, evenement.commandeId(), commande -> {
             switch (commande.getStatut()) {
                 case EN_ATTENTE -> {
-                    commande.marquerStockReserve(evenement.reservationId(), horloge.instant());
+                    commande.marquerStockReserve(evenement.reservationId(), horloge.instant(),
+                            proprietes.delaiPaiement());
                     outbox.enregistrer(PaiementDemande.TYPE, new PaiementDemande(commande.getId(),
                             commande.getMontantTotal(), commande.getTelephone()));
                     journal(commande, "Stock réservé : paiement demandé");
                 }
-                // Annulée entre-temps (délai dépassé, annulation : lot 4.5) : le stock vient
+                // Annulée entre-temps (par le client, avant la réponse du stock) : le stock vient
                 // d'être réservé pour rien, on demande à inventory-service de le libérer.
                 case ANNULEE -> {
                     outbox.enregistrer(CommandeAnnulee.TYPE, new CommandeAnnulee(commande.getId(),
@@ -124,9 +135,7 @@ public class SagaCommande {
     public void paiementEchoue(UUID eventId, PaiementEchoue evenement) {
         traiter(eventId, PaiementEchoue.TYPE, evenement.commandeId(), commande -> {
             if (commande.getStatut() == StatutCommande.STOCK_RESERVE) {
-                String motif = Commande.motifBorne("Paiement refusé : " + evenement.motif());
-                commande.annuler(motif, horloge.instant());
-                outbox.enregistrer(CommandeAnnulee.TYPE, new CommandeAnnulee(commande.getId(), motif));
+                annulerEtLiberer(commande, "Paiement refusé : " + evenement.motif());
                 journal(commande, "Paiement refusé : commande annulée, libération du stock demandée");
             } else {
                 ignore(commande, PaiementEchoue.TYPE);
@@ -135,24 +144,92 @@ public class SagaCommande {
     }
 
     /**
-     * Idempotence, lecture de la commande, action : dans une transaction. En cas de conflit de
-     * verrou optimiste (une autre transaction a modifié la même commande), tout est rejoué avec
-     * la commande relue.
+     * EF-09, R-03 : annule la commande si son paiement n'est pas arrivé à temps. Appelé par la
+     * tâche planifiée ; sans effet si la commande a changé entre-temps (payée juste avant).
+     *
+     * @return vrai si la commande a été annulée
+     */
+    public boolean expirer(UUID commandeId) {
+        return avecNouvelsEssais(commandeId, () -> {
+            Commande commande = commandes.findById(commandeId).orElse(null);
+            if (commande == null || !commande.paiementExpire(horloge.instant())) {
+                return false;
+            }
+            // Tâche planifiée : aucune requête ni aucun message ne fournit de correlationId. On
+            // prend celui de la commande, pour que cette ligne de log se retrouve avec les autres.
+            String correlation = commande.getCorrelationId() != null
+                    ? commande.getCorrelationId() : "expiration-" + commande.getId();
+            MDC.put(FiltreCorrelationId.CLE_MDC, correlation);
+            try {
+                annulerEtLiberer(commande, MOTIF_DELAI);
+                journal(commande, "Délai de paiement dépassé : commande annulée, libération du stock demandée");
+            } finally {
+                MDC.remove(FiltreCorrelationId.CLE_MDC);
+            }
+            return true;
+        });
+    }
+
+    /**
+     * EF-08 : annulation demandée par le client (ses commandes seulement) ou le gérant (toutes),
+     * avant le paiement. Une commande d'un autre client répond 404, comme en lecture.
+     */
+    public CommandeVues.Detail annulerALaDemande(UUID commandeId, String clientId, boolean gerant) {
+        return avecNouvelsEssais(commandeId, () -> {
+            Commande commande = commandes.findWithLignesById(commandeId)
+                    .filter(c -> gerant || c.appartientA(clientId))
+                    .orElseThrow(() -> new CommandeIntrouvableException(commandeId));
+            if (!commande.estAnnulableAvantPaiement()) {
+                throw new AnnulationImpossibleException(commandeId, commande.getStatut());
+            }
+            annulerEtLiberer(commande, gerant ? MOTIF_GERANT : MOTIF_CLIENT);
+            journal(commande, gerant ? "Commande annulée par le gérant" : "Commande annulée par le client");
+            return CommandeVues.Detail.de(commande);
+        });
+    }
+
+    /**
+     * Annule et demande la libération du stock. Le message porte le correlationId DE LA COMMANDE :
+     * même déclenchée par une tâche planifiée ou par une autre requête, l'annulation se retrouve
+     * avec le reste de la commande dans les logs de tous les services.
+     */
+    private void annulerEtLiberer(Commande commande, String motif) {
+        String borne = Commande.motifBorne(motif);
+        commande.annuler(borne, horloge.instant());
+        CommandeAnnulee evenement = new CommandeAnnulee(commande.getId(), borne);
+        if (commande.getCorrelationId() != null) {
+            outbox.enregistrer(CommandeAnnulee.TYPE, evenement, commande.getCorrelationId());
+        } else {
+            outbox.enregistrer(CommandeAnnulee.TYPE, evenement);
+        }
+    }
+
+    /**
+     * Idempotence, lecture de la commande, action : dans une transaction, rejouée en cas de conflit
+     * de verrou optimiste.
      */
     private void traiter(UUID eventId, String type, UUID commandeId, Consumer<Commande> action) {
+        avecNouvelsEssais(commandeId, () -> {
+            if (!registre.marquerTraite(eventId, type)) {
+                LOG.atInfo().addKeyValue("eventId", eventId).addKeyValue("type", type)
+                        .log("Événement déjà traité : ignoré (idempotence)");
+                return null;
+            }
+            Commande commande = commandes.findById(commandeId)
+                    .orElseThrow(() -> new IllegalArgumentException("Commande inconnue : " + commandeId));
+            action.accept(commande);
+            return null;
+        });
+    }
+
+    /**
+     * Une transaction ; si une autre transaction a modifié la même commande entre-temps (verrou
+     * optimiste : paiement reçu pendant une annulation...), tout est rejoué avec la commande relue.
+     */
+    private <T> T avecNouvelsEssais(UUID commandeId, Supplier<T> travail) {
         for (int essai = 1; ; essai++) {
             try {
-                transaction.executeWithoutResult(statut -> {
-                    if (!registre.marquerTraite(eventId, type)) {
-                        LOG.atInfo().addKeyValue("eventId", eventId).addKeyValue("type", type)
-                                .log("Événement déjà traité : ignoré (idempotence)");
-                        return;
-                    }
-                    Commande commande = commandes.findById(commandeId)
-                            .orElseThrow(() -> new IllegalArgumentException("Commande inconnue : " + commandeId));
-                    action.accept(commande);
-                });
-                return;
+                return transaction.execute(statut -> travail.get());
             } catch (ObjectOptimisticLockingFailureException e) {
                 if (essai >= ESSAIS_MAX) {
                     throw e;

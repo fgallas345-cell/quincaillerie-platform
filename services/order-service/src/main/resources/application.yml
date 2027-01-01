@@ -48,6 +48,13 @@ spring:
   # Problem Details (RFC 9457) : géré par notre GestionnaireErreurs, qui remplace
   # celui de Spring Boot (le réglage spring.mvc.problemdetails n'est donc plus utile).
 
+commande:
+  # Cahier des charges (EF-09) : 15 minutes pour payer, à partir de la demande de paiement.
+  # Réglable pour la démonstration de R-03 (COMMANDE_DELAI_PAIEMENT=1m), jamais en production.
+  delai-paiement: ${COMMANDE_DELAI_PAIEMENT:15m}
+  # Fréquence de la tâche qui annule les commandes impayées.
+  intervalle-expiration: 1m
+
 outbox:
   # Fréquence du relais de l'outbox.
   intervalle: 500ms

@@ -1,5 +1,6 @@
 package com.quincaillerie.order.commande.domaine;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -16,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class CommandeTest {
 
     private static final Instant MAINTENANT = Instant.parse("2027-01-15T10:32:00Z");
+    private static final Duration QUINZE_MINUTES = Duration.ofMinutes(15);
     private static final UUID MARTEAU = UUID.randomUUID();
     private static final UUID CIMENT = UUID.randomUUID();
 
@@ -86,7 +88,7 @@ class CommandeTest {
         UUID reservation = UUID.randomUUID();
         UUID paiement = UUID.randomUUID();
 
-        commande.marquerStockReserve(reservation, MAINTENANT.plusSeconds(1));
+        commande.marquerStockReserve(reservation, MAINTENANT.plusSeconds(1), QUINZE_MINUTES);
         commande.confirmerPaiement(paiement, MAINTENANT.plusSeconds(2));
 
         assertThat(commande.getStatut()).isEqualTo(StatutCommande.CONFIRMEE);
@@ -134,13 +136,57 @@ class CommandeTest {
         Commande commande = creer(List.of(new LigneACreer(MARTEAU, "Marteau", 4_500, 1)));
         commande.annuler("Stock insuffisant", MAINTENANT);
 
-        assertThatThrownBy(() -> commande.marquerStockReserve(UUID.randomUUID(), MAINTENANT))
+        assertThatThrownBy(() -> commande.marquerStockReserve(UUID.randomUUID(), MAINTENANT, QUINZE_MINUTES))
                 .isInstanceOf(TransitionInterditeException.class);
         assertThatThrownBy(() -> commande.annuler("encore", MAINTENANT))
                 .isInstanceOf(TransitionInterditeException.class);
     }
 
+    @Test
+    void lePaiementExpireQuinzeMinutesApresLaReservationPasAvant() {
+        Commande commande = creer(List.of(new LigneACreer(MARTEAU, "Marteau", 4_500, 1)));
+        commande.marquerStockReserve(UUID.randomUUID(), MAINTENANT, QUINZE_MINUTES);
+
+        assertThat(commande.getExpireLe()).isEqualTo(MAINTENANT.plus(QUINZE_MINUTES));
+        assertThat(commande.paiementExpire(MAINTENANT.plus(QUINZE_MINUTES).minusMillis(1))).isFalse();
+        assertThat(commande.paiementExpire(MAINTENANT.plus(QUINZE_MINUTES))).isTrue();
+    }
+
+    @Test
+    void uneCommandeEnAttenteNExpireJamaisR07() {
+        Commande commande = creer(List.of(new LigneACreer(MARTEAU, "Marteau", 4_500, 1)));
+
+        // inventory-service arrêté pendant des heures : la commande attend son retour.
+        assertThat(commande.getExpireLe()).isNull();
+        assertThat(commande.paiementExpire(MAINTENANT.plus(Duration.ofDays(1)))).isFalse();
+    }
+
+    @Test
+    void uneCommandePayeeNExpirePlus() {
+        Commande commande = creer(List.of(new LigneACreer(MARTEAU, "Marteau", 4_500, 1)));
+        commande.marquerStockReserve(UUID.randomUUID(), MAINTENANT, QUINZE_MINUTES);
+        commande.confirmerPaiement(UUID.randomUUID(), MAINTENANT.plusSeconds(60));
+
+        assertThat(commande.paiementExpire(MAINTENANT.plus(Duration.ofHours(1)))).isFalse();
+    }
+
+    @Test
+    void annulableAvantPaiementSeulement() {
+        Commande enAttente = creer(List.of(new LigneACreer(MARTEAU, "Marteau", 4_500, 1)));
+        Commande reservee = creer(List.of(new LigneACreer(MARTEAU, "Marteau", 4_500, 1)));
+        reservee.marquerStockReserve(UUID.randomUUID(), MAINTENANT, QUINZE_MINUTES);
+        Commande payee = creer(List.of(new LigneACreer(MARTEAU, "Marteau", 4_500, 1)));
+        payee.marquerStockReserve(UUID.randomUUID(), MAINTENANT, QUINZE_MINUTES);
+        payee.confirmerPaiement(UUID.randomUUID(), MAINTENANT);
+
+        assertThat(enAttente.estAnnulableAvantPaiement()).isTrue();
+        assertThat(reservee.estAnnulableAvantPaiement()).isTrue();
+        assertThat(payee.estAnnulableAvantPaiement()).isFalse();
+        assertThat(payee.getCorrelationId()).isEqualTo("suivi-0001");
+    }
+
     private static Commande creer(List<LigneACreer> lignes) {
-        return Commande.creer("client-1", "770000001", "cle-12345678", "0".repeat(64), lignes, MAINTENANT);
+        return Commande.creer("client-1", "770000001", "cle-12345678", "0".repeat(64), lignes, "suivi-0001",
+                MAINTENANT);
     }
 }

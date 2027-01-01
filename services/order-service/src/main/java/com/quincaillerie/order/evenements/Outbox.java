@@ -33,7 +33,16 @@ public class Outbox {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void enregistrer(String type, Object data) {
-        var enveloppe = new Enveloppe(UUID.randomUUID(), type, 1, horloge.instant(), correlationId(), data);
+        enregistrer(type, data, correlationId());
+    }
+
+    /**
+     * Avec un correlationId donné : celui de la commande, quand l'action ne vient ni d'une
+     * requête ni d'un message (expiration planifiée), ou vient d'une autre requête (annulation).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void enregistrer(String type, Object data, String correlationId) {
+        var enveloppe = new Enveloppe(UUID.randomUUID(), type, 1, horloge.instant(), correlationId, data);
         messages.save(new MessageSortant(enveloppe.eventId(), type, json.writeValueAsString(enveloppe),
                 enveloppe.occurredAt()));
     }

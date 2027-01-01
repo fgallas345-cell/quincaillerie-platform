@@ -10,6 +10,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.quincaillerie.order.CatalogueDeTestConfiguration;
 import com.quincaillerie.order.TestcontainersConfiguration;
 import com.quincaillerie.order.catalogue.CatalogueEnMemoire;
+import com.quincaillerie.order.commande.application.ExpirationCommandes;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageBuilder;
@@ -52,6 +53,9 @@ class SagaTests {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private ExpirationCommandes expiration;
 
     @Test
     void stockReserveDemandeLePaiementDuMontantDeLaCommande() {
@@ -245,7 +249,162 @@ class SagaTests {
         assertThat(statut(commande)).isEqualTo("STOCK_RESERVE");
     }
 
+    // ---------- Délai de paiement (EF-09, R-03) ----------
+
+    @Test
+    void laDemandeDePaiementFixeUneEcheanceDeQuinzeMinutesVisibleParLeClient() {
+        UUID commande = passerCommande("saga-echeance-0011");
+        Instant avant = Instant.now();
+
+        stockReserve(commande);
+
+        Instant echeance = jdbc.queryForObject("SELECT expire_le FROM commande WHERE id = ?", Instant.class, commande);
+        assertThat(echeance).isBetween(avant.plus(Duration.ofMinutes(15)).minusSeconds(1),
+                Instant.now().plus(Duration.ofMinutes(15)));
+        MvcTestResult suivi = mvc.get().uri("/api/v1/commandes/{id}", commande)
+                .header("X-Client-Id", client(commande)).exchange();
+        assertThat(Instant.parse(JsonPath.read(corps(suivi), "$.payerAvant"))).isEqualTo(echeance);
+    }
+
+    @Test
+    void r03SansPaiementApresLeDelaiLaCommandeEstAnnuleeEtLeStockLibere() {
+        UUID commande = passerCommande("saga-r03-0012");
+        stockReserve(commande);
+        // Le temps passe : l'échéance est dépassée.
+        jdbc.update("UPDATE commande SET expire_le = now() - interval '1 second' WHERE id = ?", commande);
+
+        expiration.annulerLesCommandesImpayees();
+
+        assertThat(statut(commande)).isEqualTo("ANNULEE");
+        assertThat(dernierMotif(commande)).isEqualTo("Délai de paiement dépassé");
+        String annulation = unSeulPublie(commande, "commande.annulee");
+        assertThat(ContratsEvenements.violations("commande.annulee", annulation)).isEmpty();
+        // Lancée par une tâche planifiée, sans requête ni message : le message porte quand même
+        // le correlationId de la commande, gardé depuis sa création.
+        assertThat((String) JsonPath.read(annulation, "$.correlationId")).isEqualTo("saga-r03-0012");
+        MvcTestResult suivi = mvc.get().uri("/api/v1/commandes/{id}", commande)
+                .header("X-Client-Id", client(commande)).exchange();
+        Object payerAvant = JsonPath.read(corps(suivi), "$.payerAvant");
+        assertThat(payerAvant).isNull();
+    }
+
+    @Test
+    void avantLEcheanceLaCommandeAttendSonPaiement() {
+        UUID commande = passerCommande("saga-attente-0013");
+        stockReserve(commande);
+
+        expiration.annulerLesCommandesImpayees();
+
+        assertThat(statut(commande)).isEqualTo("STOCK_RESERVE");
+    }
+
+    @Test
+    void r07UneCommandeEnAttenteDuStockNExpireJamais() {
+        UUID commande = passerCommande("saga-r07-0014");
+        // inventory-service arrêté depuis longtemps : aucune réponse du stock.
+        jdbc.update("UPDATE commande SET cree_le = now() - interval '1 day' WHERE id = ?", commande);
+
+        expiration.annulerLesCommandesImpayees();
+
+        assertThat(statut(commande)).isEqualTo("EN_ATTENTE");
+    }
+
+    // ---------- Annulation (EF-08) ----------
+
+    @Test
+    void leClientAnnuleSaCommandeEnAttenteEtLaLiberationEstDemandee() {
+        UUID commande = passerCommande("saga-annul-0015");
+
+        MvcTestResult reponse = annuler(commande, client(commande), null, "autre-requete-0015");
+
+        assertThat(reponse).hasStatus(HttpStatus.OK);
+        assertThat((String) JsonPath.read(corps(reponse), "$.statut")).isEqualTo("ANNULEE");
+        assertThat(dernierMotif(commande)).isEqualTo("Annulée par le client");
+        String annulation = unSeulPublie(commande, "commande.annulee");
+        assertThat(ContratsEvenements.violations("commande.annulee", annulation)).isEmpty();
+        // Le correlationId de la commande, pas celui de la requête d'annulation.
+        assertThat((String) JsonPath.read(annulation, "$.correlationId")).isEqualTo("saga-annul-0015");
+    }
+
+    @Test
+    void r04AnnuleeParLeClientPuisPayeeLePaiementEstRembourse() {
+        UUID commande = passerCommande("saga-annul-r04-0016");
+        stockReserve(commande);
+        assertThat(annuler(commande, client(commande), null, null)).hasStatus(HttpStatus.OK);
+        UUID paiement = UUID.randomUUID();
+
+        envoyer("paiement.reussi", """
+                { "commandeId": "%s", "paiementId": "%s" }""".formatted(commande, paiement));
+
+        String remboursement = attendrePublie(commande, "remboursement.demande");
+        assertThat((String) JsonPath.read(remboursement, "$.data.paiementId")).isEqualTo(paiement.toString());
+        assertThat(statut(commande)).isEqualTo("ANNULEE");
+    }
+
+    @Test
+    void unClientNePeutPasAnnulerLaCommandeDUnAutre404() {
+        UUID commande = passerCommande("saga-annul-autre-0017");
+
+        MvcTestResult reponse = annuler(commande, "client-intrus", null, null);
+
+        assertThat(reponse).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(statut(commande)).isEqualTo("EN_ATTENTE");
+    }
+
+    @Test
+    void leGerantAnnuleNImporteQuelleCommande() {
+        UUID commande = passerCommande("saga-annul-gerant-0018");
+        stockReserve(commande);
+
+        MvcTestResult reponse = annuler(commande, null, "GERANT", null);
+
+        assertThat(reponse).hasStatus(HttpStatus.OK);
+        assertThat(dernierMotif(commande)).isEqualTo("Annulée par le gérant");
+    }
+
+    @Test
+    void uneCommandePayeeOuDejaAnnuleeNeSAnnulePlus409() {
+        UUID payee = passerCommande("saga-annul-payee-0019");
+        stockReserve(payee);
+        envoyer("paiement.reussi", """
+                { "commandeId": "%s", "paiementId": "%s" }""".formatted(payee, UUID.randomUUID()));
+        attendreStatut(payee, "CONFIRMEE");
+        UUID annulee = passerCommande("saga-annul-deux-0020");
+        assertThat(annuler(annulee, client(annulee), null, null)).hasStatus(HttpStatus.OK);
+
+        MvcTestResult surPayee = annuler(payee, client(payee), null, null);
+        MvcTestResult deuxiemeFois = annuler(annulee, client(annulee), null, null);
+
+        assertThat(surPayee).hasStatus(HttpStatus.CONFLICT);
+        assertThat((String) JsonPath.read(corps(surPayee), "$.type"))
+                .isEqualTo("https://api.quincaillerie.example/problemes/annulation-impossible");
+        assertThat((String) JsonPath.read(corps(surPayee), "$.statut")).isEqualTo("CONFIRMEE");
+        assertThat(deuxiemeFois).hasStatus(HttpStatus.CONFLICT);
+        assertThat(publies(annulee)).containsExactly("commande.creee", "commande.annulee");
+    }
+
+    @Test
+    void annulerSansDireQuiOnEstRepond401() {
+        UUID commande = passerCommande("saga-annul-anonyme-0021");
+
+        assertThat(annuler(commande, null, null, null)).hasStatus(HttpStatus.UNAUTHORIZED);
+    }
+
     // ---------- Outils ----------
+
+    private MvcTestResult annuler(UUID commande, String client, String role, String correlationId) {
+        var requete = mvc.post().uri("/api/v1/commandes/{id}/annulation", commande);
+        if (client != null) {
+            requete = requete.header("X-Client-Id", client);
+        }
+        if (role != null) {
+            requete = requete.header("X-Role", role);
+        }
+        if (correlationId != null) {
+            requete = requete.header("X-Correlation-Id", correlationId);
+        }
+        return requete.exchange();
+    }
 
     private UUID passerCommande(String correlationId) {
         MvcTestResult reponse = mvc.post().uri("/api/v1/commandes")

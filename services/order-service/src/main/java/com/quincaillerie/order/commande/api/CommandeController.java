@@ -6,7 +6,9 @@ import java.util.UUID;
 import com.quincaillerie.order.commande.application.CommandeService;
 import com.quincaillerie.order.commande.application.CommandeVues;
 import com.quincaillerie.order.commande.application.PasserCommande;
+import com.quincaillerie.order.commande.application.SagaCommande;
 import com.quincaillerie.order.securite.ClientCourant;
+import com.quincaillerie.order.securite.RoleCourant;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
@@ -40,7 +42,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
  */
 @RestController
 @RequestMapping("/api/v1/commandes")
-@Tag(name = "Commandes", description = "Passer, consulter et lister ses commandes")
+@Tag(name = "Commandes", description = "Passer, consulter, lister et annuler ses commandes")
 public class CommandeController {
 
     /** En-tête ajouté quand la réponse est celle d'une commande déjà créée avec la même clé. */
@@ -48,11 +50,16 @@ public class CommandeController {
     private static final String PROBLEME = "application/problem+json";
 
     private final CommandeService service;
+    private final SagaCommande saga;
     private final ClientCourant clientCourant;
+    private final RoleCourant roleCourant;
 
-    public CommandeController(CommandeService service, ClientCourant clientCourant) {
+    public CommandeController(CommandeService service, SagaCommande saga, ClientCourant clientCourant,
+                              RoleCourant roleCourant) {
         this.service = service;
+        this.saga = saga;
         this.clientCourant = clientCourant;
+        this.roleCourant = roleCourant;
     }
 
     /**
@@ -102,6 +109,25 @@ public class CommandeController {
             content = @Content(mediaType = PROBLEME, schema = @Schema(implementation = ProblemDetail.class)))
     public CommandeVues.Detail consulter(@PathVariable UUID id) {
         return service.consulter(clientCourant.identifiant(), id);
+    }
+
+    /**
+     * EF-08 : annuler avant le paiement. Le client annule les siennes, le gérant toutes. Le stock
+     * réservé est libéré ; un paiement qui arriverait ensuite serait remboursé (R-04).
+     */
+    @PostMapping("/{id}/annulation")
+    @Operation(summary = "Annuler une commande avant son paiement",
+            description = "Possible en EN_ATTENTE ou STOCK_RESERVE. Le gérant (en-tête X-Role: GERANT, "
+                    + "provisoire jusqu'au lot 5) peut annuler toutes les commandes.")
+    @ApiResponse(responseCode = "200", description = "La commande, ANNULEE")
+    @ApiResponse(responseCode = "404", description = "Commande inexistante ou appartenant à un autre client",
+            content = @Content(mediaType = PROBLEME, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "409", description = "Commande déjà payée ou déjà annulée",
+            content = @Content(mediaType = PROBLEME, schema = @Schema(implementation = ProblemDetail.class)))
+    public CommandeVues.Detail annuler(@PathVariable UUID id) {
+        boolean gerant = roleCourant.estGerant();
+        // Le gérant n'a pas à se déclarer client : l'identifiant n'est lu que pour un client.
+        return saga.annulerALaDemande(id, gerant ? null : clientCourant.identifiant(), gerant);
     }
 
     @GetMapping

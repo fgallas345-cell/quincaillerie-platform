@@ -13,9 +13,11 @@ import com.quincaillerie.order.commande.domaine.CommandeRepository;
 import com.quincaillerie.order.commande.domaine.LigneACreer;
 import com.quincaillerie.order.evenements.CommandeCreee;
 import com.quincaillerie.order.evenements.Outbox;
+import com.quincaillerie.order.web.FiltreCorrelationId;
 import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -104,7 +106,7 @@ public class CommandeService {
 
     private CommandeVues.Passage creer(PasserCommande demande, String empreinte, List<LigneACreer> lignes) {
         Commande commande = Commande.creer(demande.clientId(), demande.telephone(), demande.idempotencyKey(),
-                empreinte, lignes, horloge.instant());
+                empreinte, lignes, MDC.get(FiltreCorrelationId.CLE_MDC), horloge.instant());
         // saveAndFlush : envoie l'INSERT tout de suite, pour qu'une violation de contrainte
         // soit levée ici, dans ce try, et pas plus tard au commit.
         commandes.saveAndFlush(commande);

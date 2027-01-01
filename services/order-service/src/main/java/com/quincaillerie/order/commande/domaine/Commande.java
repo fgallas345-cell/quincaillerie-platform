@@ -1,5 +1,6 @@
 package com.quincaillerie.order.commande.domaine;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -58,6 +59,14 @@ public class Commande {
     @Column(name = "reservation_id")
     private UUID reservationId;
 
+    /** Échéance du paiement (EF-09) : au-delà, la commande STOCK_RESERVE est annulée. */
+    @Column(name = "expire_le")
+    private Instant expireLe;
+
+    /** Relie les logs et les messages de cette commande dans tous les services. */
+    @Column(name = "correlation_id", length = 64)
+    private String correlationId;
+
     /** Renvoyé par payment-service (paiement.reussi). */
     @Column(name = "paiement_id")
     private UUID paiementId;
@@ -90,7 +99,8 @@ public class Commande {
      * client (EF-04) : c'est l'appelant qui les a lus dans le catalogue.
      */
     public static Commande creer(String clientId, String telephone, String idempotencyKey,
-                                 String empreinteRequete, List<LigneACreer> lignes, Instant maintenant) {
+                                 String empreinteRequete, List<LigneACreer> lignes, String correlationId,
+                                 Instant maintenant) {
         Objects.requireNonNull(clientId, "clientId");
         Objects.requireNonNull(telephone, "telephone");
         Objects.requireNonNull(idempotencyKey, "idempotencyKey");
@@ -112,6 +122,7 @@ public class Commande {
         commande.telephone = telephone;
         commande.idempotencyKey = idempotencyKey;
         commande.empreinteRequete = empreinteRequete;
+        commande.correlationId = correlationId;
         commande.creeLe = maintenant;
         commande.modifieLe = maintenant;
         for (LigneACreer ligne : lignes) {
@@ -125,10 +136,27 @@ public class Commande {
         return commande;
     }
 
-    /** Le stock est réservé (stock.reserve) : la commande attend maintenant son paiement. */
-    public void marquerStockReserve(UUID reservation, Instant maintenant) {
+    /**
+     * Le stock est réservé (stock.reserve) : la commande attend maintenant son paiement, au plus
+     * {@code delaiPaiement} (15 min, EF-09).
+     */
+    public void marquerStockReserve(UUID reservation, Instant maintenant, Duration delaiPaiement) {
         passerA(StatutCommande.STOCK_RESERVE, null, maintenant);
         this.reservationId = Objects.requireNonNull(reservation, "reservation");
+        this.expireLe = maintenant.plus(delaiPaiement);
+    }
+
+    /** Vrai si la commande attend son paiement et que l'échéance est passée. */
+    public boolean paiementExpire(Instant maintenant) {
+        return statut == StatutCommande.STOCK_RESERVE && expireLe != null && !maintenant.isBefore(expireLe);
+    }
+
+    /**
+     * EF-08 : annulable par le client ou le gérant seulement avant paiement. (L'annulation
+     * après un troisième échec de livraison est une autre règle, au lot de la livraison.)
+     */
+    public boolean estAnnulableAvantPaiement() {
+        return statut == StatutCommande.EN_ATTENTE || statut == StatutCommande.STOCK_RESERVE;
     }
 
     /** Le paiement a réussi (paiement.reussi) : la commande est confirmée. */
@@ -196,6 +224,14 @@ public class Commande {
 
     public UUID getReservationId() {
         return reservationId;
+    }
+
+    public Instant getExpireLe() {
+        return expireLe;
+    }
+
+    public String getCorrelationId() {
+        return correlationId;
     }
 
     public UUID getPaiementId() {

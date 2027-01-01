@@ -19,16 +19,23 @@ public final class CommandeVues {
     private CommandeVues() {
     }
 
-    /** Une commande complète : lignes et historique daté (EF-07). */
+    /**
+     * Une commande complète : lignes et historique daté (EF-07).
+     *
+     * @param payerAvant échéance du paiement (EF-09) tant que la commande attend son paiement ;
+     *                   null sinon (l'interface affiche « à payer avant HH:MM »)
+     */
     public record Detail(UUID id, StatutCommande statut, String telephone, long montantTotal,
-                         List<LigneVue> lignes, List<EtapeVue> historique, Instant creeLe) {
+                         List<LigneVue> lignes, List<EtapeVue> historique, Instant creeLe,
+                         Instant payerAvant) {
 
         static Detail de(Commande commande) {
             return new Detail(commande.getId(), commande.getStatut(), commande.getTelephone(),
                     commande.getMontantTotal(),
                     commande.getLignes().stream().map(LigneVue::de).toList(),
                     commande.getHistorique().stream().map(EtapeVue::de).toList(),
-                    commande.getCreeLe());
+                    commande.getCreeLe(),
+                    commande.getStatut() == StatutCommande.STOCK_RESERVE ? commande.getExpireLe() : null);
         }
     }
 
