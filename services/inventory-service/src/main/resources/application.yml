@@ -1,0 +1,69 @@
+spring:
+  application:
+    name: inventory-service
+
+  datasource:
+    # Valeurs par défaut identiques à .env.example, pour lancer le service en local sans rien régler.
+    url: jdbc:postgresql://${INVENTORY_DB_HOST:localhost}:${INVENTORY_DB_PORT:5435}/${INVENTORY_DB_NAME:inventory_db}
+    username: ${INVENTORY_DB_USER:inventory_user}
+    password: ${INVENTORY_DB_PASSWORD:change-me}
+
+  jpa:
+    hibernate:
+      # Flyway crée le schéma ; Hibernate vérifie seulement que les entités y correspondent.
+      ddl-auto: validate
+    open-in-view: false
+
+  flyway:
+    locations: classpath:db/migration
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:quincaillerie}
+    password: ${RABBITMQ_PASSWORD:change-me}
+    connection-timeout: 2s
+    # Accusés de réception attendus par le relais de l'outbox (comme order-service).
+    publisher-confirm-type: simple
+    listener:
+      simple:
+        # 4 messages traités en parallèle : deux commandes peuvent vraiment se disputer le
+        # dernier article (R-09) ; le verrou optimiste les départage.
+        concurrency: 4
+        # Au plus 10 messages confiés d'avance à chaque consommateur : le reste attend dans la
+        # file, où un autre consommateur peut le prendre.
+        prefetch: 10
+        # Un message en échec est remis dans la file (puis file morte après 4 livraisons).
+        default-requeue-rejected: true
+
+outbox:
+  intervalle: 500ms
+
+server:
+  # Ports de la plateforme : gateway 8080, order 8081, catalog 8082, inventory 8083, payment 8084.
+  port: 8083
+  shutdown: graceful
+
+logging:
+  structured:
+    format:
+      # Logs JSON ECS, comme les autres services.
+      console: ecs
+    ecs:
+      service:
+        name: inventory-service
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          # Prêt = base joignable. RabbitMQ n'en fait pas partie : en son absence, le service
+          # attend simplement les messages, il ne doit pas être redémarré.
+          include: readinessState, db
