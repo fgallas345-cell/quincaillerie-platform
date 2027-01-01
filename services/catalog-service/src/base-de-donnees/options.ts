@@ -5,13 +5,16 @@ import { ConfigBaseDeDonnees } from '../config/base-de-donnees.js';
 import { CreerCatalogue1798761600000 } from './migrations/1798761600000-creer-catalogue.js';
 import { AjouterCategories1798765200000 } from './migrations/1798765200000-ajouter-categories.js';
 import { TrierLesNomsEnFrancais1798768800000 } from './migrations/1798768800000-trier-les-noms-en-francais.js';
+import { CreerOutbox1798772400000 } from './migrations/1798772400000-creer-outbox.js';
+import { MessageSortant } from '../messagerie/message-sortant.entity.js';
 
 /** Entités et migrations listées explicitement : rien n'est chargé par hasard. */
-export const ENTITES = [Categorie, Produit];
+export const ENTITES = [Categorie, Produit, MessageSortant];
 export const MIGRATIONS = [
   CreerCatalogue1798761600000,
   AjouterCategories1798765200000,
   TrierLesNomsEnFrancais1798768800000,
+  CreerOutbox1798772400000,
 ];
 
 /**

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   Body,
   Controller,
@@ -84,7 +85,7 @@ export class ProduitsController {
     @Req() requete: Request,
     @Res({ passthrough: true }) reponse: Response,
   ): Promise<ProduitVue> {
-    const produit = await this.service.creer(demande);
+    const produit = await this.service.creer(demande, correlationIdDe(requete));
     reponse.location(`${requete.baseUrl}${requete.path}/${produit.id}`);
     return produit;
   }
@@ -105,4 +106,13 @@ export class ProduitsController {
   ): Promise<ProduitVue> {
     return this.service.modifier(id, demande);
   }
+}
+
+/**
+ * Le correlationId de la requête : pino-http le range dans requete.id (genReqId de
+ * journalisation.ts, toujours un texte). Par prudence, un identifiant neuf sinon : le contrat
+ * de l'événement l'exige.
+ */
+function correlationIdDe(requete: Request): string {
+  return typeof requete.id === 'string' ? requete.id : randomUUID();
 }

@@ -6,7 +6,7 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
-    // Démarre PostgreSQL (Testcontainers) une fois pour tous les tests de bout en bout.
+    // Démarre PostgreSQL et RabbitMQ (Testcontainers) une fois pour tous les tests.
     globalSetup: ['./test/outils/base-de-test.global.ts'],
     // Le premier lancement télécharge l'image PostgreSQL : on laisse le temps.
     hookTimeout: 120_000,
@@ -21,7 +21,12 @@ export default defineConfig({
       // « Code métier » (cahier des charges : 80 %) : le catalogue, ses erreurs et le
       // contrôle d'accès. La configuration, la journalisation et main.ts n'y sont pas,
       // comme dans order-service.
-      include: ['src/catalogue/**', 'src/erreurs/**', 'src/securite/**'],
+      include: [
+        'src/catalogue/**',
+        'src/erreurs/**',
+        'src/securite/**',
+        'src/messagerie/**',
+      ],
       exclude: ['**/*.spec.ts'],
       reporter: ['text-summary', 'html', 'json-summary'],
       reportsDirectory: './coverage',

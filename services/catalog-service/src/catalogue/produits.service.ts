@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
+import { Outbox } from '../messagerie/outbox.js';
 import { ErreurMetier } from '../erreurs/erreur-metier.js';
 import { Categorie } from './categorie.entity.js';
 import {
@@ -25,6 +26,7 @@ export class ProduitsService {
     @InjectRepository(Produit) private readonly produits: Repository<Produit>,
     @InjectRepository(Categorie)
     private readonly categories: Repository<Categorie>,
+    private readonly outbox: Outbox,
   ) {}
 
   /**
@@ -90,18 +92,35 @@ export class ProduitsService {
     return vueProduit(await this.chargerOuEchouer(id));
   }
 
-  async creer(demande: CreerProduitDto): Promise<ProduitVue> {
+  /**
+   * Crée le produit ET écrit produit.cree dans l'outbox, dans la MÊME transaction (ADR-0008) :
+   * inventory-service créera sa ligne de stock. Soit les deux sont enregistrés, soit aucun.
+   *
+   * @param correlationId celui de la requête HTTP : il suit l'événement jusqu'à inventory-service
+   */
+  async creer(
+    demande: CreerProduitDto,
+    correlationId: string,
+  ): Promise<ProduitVue> {
     const categorie = await this.categorieOuEchouer(demande.categorie);
     const id = randomUUID();
     try {
-      await this.produits.insert({
-        id,
-        reference: demande.reference,
-        nom: demande.nom,
-        description: demande.description ?? null,
-        prix: demande.prix,
-        categorieId: categorie.id,
-        actif: true,
+      await this.produits.manager.transaction(async (manager) => {
+        await manager.getRepository(Produit).insert({
+          id,
+          reference: demande.reference,
+          nom: demande.nom,
+          description: demande.description ?? null,
+          prix: demande.prix,
+          categorieId: categorie.id,
+          actif: true,
+        });
+        await this.outbox.enregistrer(
+          manager,
+          'produit.cree',
+          { produitId: id, reference: demande.reference },
+          correlationId,
+        );
       });
     } catch (erreur) {
       if (violeUnicite(erreur, 'uk_produit_reference')) {

@@ -32,6 +32,7 @@ describe('Schéma de la base (e2e)', () => {
       'CreerCatalogue1798761600000',
       'AjouterCategories1798765200000',
       'TrierLesNomsEnFrancais1798768800000',
+      'CreerOutbox1798772400000',
     ]);
   });
 

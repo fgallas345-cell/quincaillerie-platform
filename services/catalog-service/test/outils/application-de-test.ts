@@ -28,6 +28,13 @@ export async function creerApplicationDeTest(
   process.env.CATALOG_DB_NAME = base.nom;
   process.env.CATALOG_DB_USER = base.utilisateur;
   process.env.CATALOG_DB_PASSWORD = base.motDePasse;
+  const rabbit = inject('rabbitmqDeTest');
+  process.env.RABBITMQ_HOST = rabbit.hote;
+  process.env.RABBITMQ_PORT = String(rabbit.port);
+  process.env.RABBITMQ_USER = rabbit.utilisateur;
+  process.env.RABBITMQ_PASSWORD = rabbit.motDePasse;
+  // Relais plus rapide qu'en production : les tests attendent moins.
+  process.env.OUTBOX_INTERVALLE_MS = '100';
 
   const journalisation =
     journal === undefined
