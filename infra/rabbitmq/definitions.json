@@ -1,5 +1,9 @@
 {
-  "vhosts": [{ "name": "/" }],
+  "vhosts": [
+    {
+      "name": "/"
+    }
+  ],
   "exchanges": [
     {
       "name": "commerce.events",
@@ -40,7 +44,23 @@
       "vhost": "/",
       "durable": true,
       "auto_delete": false,
-      "arguments": { "x-queue-type": "quorum" }
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "order-service.evenements.attente",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-message-ttl": 10000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "order-service.evenements",
+        "x-dead-letter-strategy": "at-least-once",
+        "x-overflow": "reject-publish"
+      }
     },
     {
       "name": "inventory-service.evenements",
@@ -61,7 +81,23 @@
       "vhost": "/",
       "durable": true,
       "auto_delete": false,
-      "arguments": { "x-queue-type": "quorum" }
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "inventory-service.evenements.attente",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-message-ttl": 10000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "inventory-service.evenements",
+        "x-dead-letter-strategy": "at-least-once",
+        "x-overflow": "reject-publish"
+      }
     },
     {
       "name": "payment-service.evenements",
@@ -82,25 +118,129 @@
       "vhost": "/",
       "durable": true,
       "auto_delete": false,
-      "arguments": { "x-queue-type": "quorum" }
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "payment-service.evenements.attente",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-message-ttl": 10000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "payment-service.evenements",
+        "x-dead-letter-strategy": "at-least-once",
+        "x-overflow": "reject-publish"
+      }
     }
   ],
   "bindings": [
-    { "source": "commerce.events", "vhost": "/", "destination": "order-service.evenements", "destination_type": "queue", "routing_key": "stock.reserve", "arguments": {} },
-    { "source": "commerce.events", "vhost": "/", "destination": "order-service.evenements", "destination_type": "queue", "routing_key": "stock.refuse", "arguments": {} },
-    { "source": "commerce.events", "vhost": "/", "destination": "order-service.evenements", "destination_type": "queue", "routing_key": "paiement.reussi", "arguments": {} },
-    { "source": "commerce.events", "vhost": "/", "destination": "order-service.evenements", "destination_type": "queue", "routing_key": "paiement.echoue", "arguments": {} },
-
-    { "source": "commerce.events", "vhost": "/", "destination": "inventory-service.evenements", "destination_type": "queue", "routing_key": "produit.cree", "arguments": {} },
-    { "source": "commerce.events", "vhost": "/", "destination": "inventory-service.evenements", "destination_type": "queue", "routing_key": "commande.creee", "arguments": {} },
-    { "source": "commerce.events", "vhost": "/", "destination": "inventory-service.evenements", "destination_type": "queue", "routing_key": "commande.confirmee", "arguments": {} },
-    { "source": "commerce.events", "vhost": "/", "destination": "inventory-service.evenements", "destination_type": "queue", "routing_key": "commande.annulee", "arguments": {} },
-
-    { "source": "commerce.events", "vhost": "/", "destination": "payment-service.evenements", "destination_type": "queue", "routing_key": "paiement.demande", "arguments": {} },
-    { "source": "commerce.events", "vhost": "/", "destination": "payment-service.evenements", "destination_type": "queue", "routing_key": "remboursement.demande", "arguments": {} },
-
-    { "source": "commerce.events.dlx", "vhost": "/", "destination": "order-service.evenements.dlq", "destination_type": "queue", "routing_key": "order-service.evenements.dlq", "arguments": {} },
-    { "source": "commerce.events.dlx", "vhost": "/", "destination": "inventory-service.evenements.dlq", "destination_type": "queue", "routing_key": "inventory-service.evenements.dlq", "arguments": {} },
-    { "source": "commerce.events.dlx", "vhost": "/", "destination": "payment-service.evenements.dlq", "destination_type": "queue", "routing_key": "payment-service.evenements.dlq", "arguments": {} }
+    {
+      "source": "commerce.events",
+      "vhost": "/",
+      "destination": "order-service.evenements",
+      "destination_type": "queue",
+      "routing_key": "stock.reserve",
+      "arguments": {}
+    },
+    {
+      "source": "commerce.events",
+      "vhost": "/",
+      "destination": "order-service.evenements",
+      "destination_type": "queue",
+      "routing_key": "stock.refuse",
+      "arguments": {}
+    },
+    {
+      "source": "commerce.events",
+      "vhost": "/",
+      "destination": "order-service.evenements",
+      "destination_type": "queue",
+      "routing_key": "paiement.reussi",
+      "arguments": {}
+    },
+    {
+      "source": "commerce.events",
+      "vhost": "/",
+      "destination": "order-service.evenements",
+      "destination_type": "queue",
+      "routing_key": "paiement.echoue",
+      "arguments": {}
+    },
+    {
+      "source": "commerce.events",
+      "vhost": "/",
+      "destination": "inventory-service.evenements",
+      "destination_type": "queue",
+      "routing_key": "produit.cree",
+      "arguments": {}
+    },
+    {
+      "source": "commerce.events",
+      "vhost": "/",
+      "destination": "inventory-service.evenements",
+      "destination_type": "queue",
+      "routing_key": "commande.creee",
+      "arguments": {}
+    },
+    {
+      "source": "commerce.events",
+      "vhost": "/",
+      "destination": "inventory-service.evenements",
+      "destination_type": "queue",
+      "routing_key": "commande.confirmee",
+      "arguments": {}
+    },
+    {
+      "source": "commerce.events",
+      "vhost": "/",
+      "destination": "inventory-service.evenements",
+      "destination_type": "queue",
+      "routing_key": "commande.annulee",
+      "arguments": {}
+    },
+    {
+      "source": "commerce.events",
+      "vhost": "/",
+      "destination": "payment-service.evenements",
+      "destination_type": "queue",
+      "routing_key": "paiement.demande",
+      "arguments": {}
+    },
+    {
+      "source": "commerce.events",
+      "vhost": "/",
+      "destination": "payment-service.evenements",
+      "destination_type": "queue",
+      "routing_key": "remboursement.demande",
+      "arguments": {}
+    },
+    {
+      "source": "commerce.events.dlx",
+      "vhost": "/",
+      "destination": "order-service.evenements.dlq",
+      "destination_type": "queue",
+      "routing_key": "order-service.evenements.dlq",
+      "arguments": {}
+    },
+    {
+      "source": "commerce.events.dlx",
+      "vhost": "/",
+      "destination": "inventory-service.evenements.dlq",
+      "destination_type": "queue",
+      "routing_key": "inventory-service.evenements.dlq",
+      "arguments": {}
+    },
+    {
+      "source": "commerce.events.dlx",
+      "vhost": "/",
+      "destination": "payment-service.evenements.dlq",
+      "destination_type": "queue",
+      "routing_key": "payment-service.evenements.dlq",
+      "arguments": {}
+    }
   ]
 }

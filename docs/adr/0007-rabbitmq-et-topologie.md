@@ -21,8 +21,9 @@ plus simple à lancer en local, et suffisant pour ce volume.
 - **Nouvelles tentatives et file morte** : `x-delivery-limit: 4` (1 livraison et 3 nouvelles
   tentatives), puis le message part dans `<file>.dlq` par l'exchange `commerce.events.dlx`.
   `x-dead-letter-strategy: at-least-once` et `x-overflow: reject-publish` : le transfert vers la
-  file morte ne peut pas perdre le message. L'espacement des tentatives est géré par les
-  consommateurs (étape 4.5).
+  file morte ne peut pas perdre le message. Ces relivraisons immédiates ne sont plus qu'un filet
+  de sécurité : les nouvelles tentatives normales sont espacées par une file `<file>.attente`
+  (ADR-0010).
 - **Topologie décrite en code** : `infra/rabbitmq/definitions.json`, versionné et relu en pull
   request. Un test (`contracts/`) vérifie qu'elle correspond exactement aux producteurs et
   consommateurs déclarés dans les contrats.

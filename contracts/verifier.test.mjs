@@ -92,3 +92,19 @@ test('la topologie RabbitMQ suit exactement les contrats (producteur → consomm
     .sort();
   assert.deepEqual(reelles, attendues);
 });
+
+test('chaque service a sa file d’attente, qui lui renvoie les messages après le délai', () => {
+  const definitions = lire(path.join(ici, '..', 'infra', 'rabbitmq', 'definitions.json'));
+  const files = new Map(definitions.queues.map((file) => [file.name, file.arguments]));
+  const services = [...new Set(types.flatMap((type) => schemas[type]['x-consommateurs']))];
+  for (const service of services) {
+    const attente = files.get(`${service}.evenements.attente`);
+    assert.ok(attente, `file d’attente absente pour ${service}`);
+    assert.equal(attente['x-queue-type'], 'quorum');
+    assert.ok(attente['x-message-ttl'] > 0, `délai absent pour ${service}`);
+    // Exchange par défaut ('') : la clé de routage est le nom de la file d’origine.
+    assert.equal(attente['x-dead-letter-exchange'], '');
+    assert.equal(attente['x-dead-letter-routing-key'], `${service}.evenements`);
+    assert.ok(files.has(`${service}.evenements`));
+  }
+});
