@@ -1,0 +1,121 @@
+# Intégration continue d'order-service.
+#
+# À chaque pull request, et à chaque push sur main qui touche order-service :
+#   1. « verifier » : lint du compilateur, tests (vrais PostgreSQL via Testcontainers),
+#      couverture ≥ 80 % sur le code métier, build du JAR ;
+#   2. « image »    : lint du Dockerfile, construction de l'image, analyse de vulnérabilités.
+# Si un job échoue, la pull request ne peut pas être fusionnée (règle de protection de main).
+#
+# Sécurité : chaque action tierce est épinglée par l'empreinte complète de son commit
+# (une étiquette comme « v7 » peut être déplacée par celui qui contrôle l'action ;
+# une empreinte ne peut pas l'être). La version lisible est en commentaire.
+
+name: order-service
+
+on:
+  # Toute pull request lance les deux jobs, même si elle ne touche pas order-service :
+  # ils sont obligatoires pour fusionner, et un job jamais lancé bloquerait la PR.
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - "services/order-service/**"
+      - ".github/workflows/order-service.yml"
+
+# Droits minimum : le workflow lit le code, il n'écrit rien sur le dépôt.
+permissions:
+  contents: read
+
+# Un nouveau push sur la même branche annule l'exécution précédente, devenue inutile.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: services/order-service
+
+jobs:
+  verifier:
+    name: Lint, tests et couverture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Le jeton GitHub n'est pas laissé dans .git/config après la récupération.
+          persist-credentials: false
+
+      - name: Installer Java 25 (Temurin)
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          # Met en cache ~/.m2 ; la clé change quand pom.xml change.
+          cache: maven
+          cache-dependency-path: services/order-service/pom.xml
+
+      - name: Lint, tests, couverture et build (mvnw verify)
+        # Même commande qu'en local : ce qui passe sur le poste passe en CI, et inversement.
+        # Docker est disponible sur les machines ubuntu de GitHub : Testcontainers fonctionne.
+        run: ./mvnw -B verify
+
+      - name: Publier le rapport de couverture
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: couverture-order-service
+          path: services/order-service/target/site/jacoco/
+          retention-days: 14
+
+      - name: Publier les rapports de tests en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rapports-tests-order-service
+          path: services/order-service/target/surefire-reports/
+          retention-days: 14
+
+  image:
+    name: Image Docker et vulnérabilités
+    # Inutile de construire l'image si les tests échouent.
+    needs: verifier
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint du Dockerfile (hadolint)
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: services/order-service/Dockerfile
+
+      - name: Préparer Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Construire l'image (sans la publier)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/order-service
+          push: false
+          # load : l'image est chargée dans le Docker local de la machine, pour l'analyser.
+          load: true
+          tags: quincaillerie/order-service:ci
+          # Cache des couches Docker entre deux exécutions, stocké par GitHub Actions.
+          cache-from: type=gha,scope=order-service
+          cache-to: type=gha,mode=max,scope=order-service
+
+      - name: Analyser les vulnérabilités (Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: quincaillerie/order-service:ci
+          # Échoue sur une faille HAUTE ou CRITIQUE pour laquelle un correctif existe.
+          # Une faille sans correctif ne bloque pas : on ne pourrait rien y faire.
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table

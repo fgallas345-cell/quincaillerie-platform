@@ -1,0 +1,26 @@
+# Dependabot ouvre des pull requests de mise à jour des dépendances.
+# Chaque mise à jour passe par la CI comme n'importe quel changement : si les tests ou
+# l'analyse de vulnérabilités échouent, elle n'est pas fusionnée.
+version: 2
+updates:
+  # Dépendances Java d'order-service (pom.xml)
+  - package-ecosystem: maven
+    directory: /services/order-service
+    schedule:
+      interval: weekly
+    groups:
+      # Une seule PR pour toutes les mises à jour mineures et correctives.
+      mineures:
+        update-types: [minor, patch]
+
+  # Images de base du Dockerfile (eclipse-temurin)
+  - package-ecosystem: docker
+    directory: /services/order-service
+    schedule:
+      interval: weekly
+
+  # Actions GitHub des workflows (met aussi à jour les empreintes épinglées)
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
