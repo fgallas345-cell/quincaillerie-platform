@@ -5,21 +5,30 @@
 export const PORT_PAR_DEFAUT = 8082;
 
 /**
- * Lit le port d'écoute dans l'environnement.
+ * Lit un numéro de port dans l'environnement.
  *
- * @throws Error si PORT est présent mais n'est pas un numéro de port valide
+ * @throws Error si la variable est présente mais n'est pas un numéro de port valide
  */
-export function lirePort(env: NodeJS.ProcessEnv): number {
-  const valeur = env.PORT;
+export function lirePortVariable(
+  env: NodeJS.ProcessEnv,
+  nom: string,
+  defaut: number,
+): number {
+  const valeur = env[nom];
   if (valeur === undefined || valeur === '') {
-    return PORT_PAR_DEFAUT;
+    return defaut;
   }
   // Number('8082abc') donne NaN ; parseInt l'accepterait en silence et lirait 8082.
   const port = Number(valeur);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {
     throw new Error(
-      `PORT invalide : « ${valeur} » (entier de 1 à 65535 attendu)`,
+      `${nom} invalide : « ${valeur} » (entier de 1 à 65535 attendu)`,
     );
   }
   return port;
+}
+
+/** Port d'écoute HTTP du service (variable PORT, 8082 par défaut). */
+export function lirePort(env: NodeJS.ProcessEnv): number {
+  return lirePortVariable(env, 'PORT', PORT_PAR_DEFAUT);
 }

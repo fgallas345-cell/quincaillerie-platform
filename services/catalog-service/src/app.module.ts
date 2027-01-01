@@ -1,8 +1,9 @@
 import { Module } from '@nestjs/common';
+import { BaseDeDonneesModule } from './base-de-donnees/base-de-donnees.module.js';
 import { SanteModule } from './sante/sante.module.js';
 
 /** Module racine : il assemble les modules de fonctionnalités du service. */
 @Module({
-  imports: [SanteModule],
+  imports: [BaseDeDonneesModule, SanteModule],
 })
 export class AppModule {}

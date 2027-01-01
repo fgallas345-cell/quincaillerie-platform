@@ -6,5 +6,10 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
+    // Démarre PostgreSQL (Testcontainers) une fois pour tous les tests de bout en bout.
+    globalSetup: ['./test/outils/base-de-test.global.ts'],
+    // Le premier lancement télécharge l'image PostgreSQL : on laisse le temps.
+    hookTimeout: 120_000,
+    testTimeout: 30_000,
   },
 });

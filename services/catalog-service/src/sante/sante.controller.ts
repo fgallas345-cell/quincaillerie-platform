@@ -1,5 +1,9 @@
 import { Controller, Get } from '@nestjs/common';
-import { HealthCheck, HealthCheckService } from '@nestjs/terminus';
+import {
+  HealthCheck,
+  HealthCheckService,
+  TypeOrmHealthIndicator,
+} from '@nestjs/terminus';
 
 /**
  * Sondes de santé, aux mêmes adresses que dans order-service (Spring Boot Actuator).
@@ -10,16 +14,19 @@ import { HealthCheck, HealthCheckService } from '@nestjs/terminus';
  * - liveness  : « le processus est-il vivant ? » Sinon, on le redémarre. Ne dépend
  *               jamais de la base : une base en panne ne doit pas faire redémarrer le
  *               service en boucle.
- * - readiness : « peut-il recevoir du trafic ? » Dépendra de la base à l'étape 2.
+ * - readiness : « peut-il recevoir du trafic ? » Non si la base ne répond pas.
  */
 @Controller('actuator/health')
 export class SanteController {
-  constructor(private readonly sante: HealthCheckService) {}
+  constructor(
+    private readonly sante: HealthCheckService,
+    private readonly base: TypeOrmHealthIndicator,
+  ) {}
 
   @Get()
   @HealthCheck()
   general() {
-    return this.sante.check([]);
+    return this.sante.check([() => this.base.pingCheck('db')]);
   }
 
   @Get('liveness')
@@ -31,6 +38,9 @@ export class SanteController {
   @Get('readiness')
   @HealthCheck()
   disponibilite() {
-    return this.sante.check([]);
+    // pingCheck exécute « SELECT 1 » ; au-delà d'une seconde, la base est jugée absente.
+    return this.sante.check([
+      () => this.base.pingCheck('db', { timeout: 1000 }),
+    ]);
   }
 }
