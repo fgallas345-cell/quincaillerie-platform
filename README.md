@@ -42,6 +42,15 @@ cd services/order-service
 
 Vérifier : `Invoke-RestMethod http://localhost:8081/actuator/health/readiness` répond `UP`.
 
+Logs : en JSON par défaut (comme en production). Pour des logs texte lisibles en local :
+`.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"`.
+
+Documentation de l'API : http://localhost:8081/swagger-ui.html (description brute :
+http://localhost:8081/v3/api-docs).
+
+Chaque réponse porte un en-tête `X-Correlation-Id`, présent aussi dans les logs et dans
+chaque erreur : c'est l'identifiant à donner pour retrouver ce qui s'est passé.
+
 Arrêter l'infrastructure : `docker compose --env-file .env -f infra/docker-compose.yml --profile order down`
 (les données restent dans le volume ; ajouter `-v` pour les effacer).
 
