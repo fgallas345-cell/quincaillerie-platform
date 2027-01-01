@@ -38,6 +38,32 @@ updates:
     schedule:
       interval: weekly
 
+  # Dépendances Java d'inventory-service et son image de base
+  - package-ecosystem: maven
+    directory: /services/inventory-service
+    schedule:
+      interval: weekly
+    groups:
+      mineures:
+        update-types: [minor, patch]
+  - package-ecosystem: docker
+    directory: /services/inventory-service
+    schedule:
+      interval: weekly
+
+  # Dépendances Node de payment-service et son image de base
+  - package-ecosystem: npm
+    directory: /services/payment-service
+    schedule:
+      interval: weekly
+    groups:
+      mineures:
+        update-types: [minor, patch]
+  - package-ecosystem: docker
+    directory: /services/payment-service
+    schedule:
+      interval: weekly
+
   # Validateur des contrats d'événements
   - package-ecosystem: npm
     directory: /contracts

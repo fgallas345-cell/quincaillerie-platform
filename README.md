@@ -73,6 +73,7 @@ Arrêter l'infrastructure : `docker compose --env-file .env -f infra/docker-comp
 | order-service | 8081 | PostgreSQL 18.7 (5433) | `order` |
 | catalog-service | 8082 | PostgreSQL 18.7 (5434) | `catalog` |
 | inventory-service | 8083 | PostgreSQL 18.7 (5435) | `inventory` |
+| payment-service | 8084 | PostgreSQL 18.7 (5436) | `payment` |
 
 ### catalog-service dans Docker
 
@@ -149,6 +150,24 @@ docker compose --env-file .env -f infra/docker-compose.yml exec inventory-db psq
 
 La brouette de démonstration n'a qu'un exemplaire : deux commandes simultanées montrent
 qu'une seule obtient la réservation (R-09).
+
+### payment-service (paiement simulé)
+
+payment-service écoute `paiement.demande` et simule l'opérateur Mobile Money : un numéro qui
+finit par `00` est refusé (`paiement.echoue`), par `99` reste sans réponse, sinon le paiement
+réussit (`paiement.reussi`). Il traite aussi `remboursement.demande` (R-04). Seuls les deux
+derniers chiffres du téléphone sont gardés.
+
+Le gérant lit les paiements d'une commande (en-tête `X-Role` provisoire jusqu'au lot 5) :
+
+```powershell
+Invoke-RestMethod "http://localhost:8084/api/v1/paiements?commandeId=<id>" -Headers @{ 'X-Role' = 'GERANT' }
+```
+
+En local, sans Docker pour le service : `npm ci`, puis `npm run start:dev` (base du profil
+`payment` et RabbitMQ du profil `messagerie` démarrés). Tests : `npm test` (unitaires) et
+`npm run test:e2e` (PostgreSQL et RabbitMQ réels, par Testcontainers). Documentation de l'API :
+http://localhost:8084/swagger-ui.
 
 ### Toute la plateforme et la recette R-08
 

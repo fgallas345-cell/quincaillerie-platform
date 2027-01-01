@@ -8,6 +8,7 @@
 #   --profile order      : order-service et sa base
 #   --profile catalog    : catalog-service et sa base
 #   --profile inventory  : inventory-service et sa base
+#   --profile payment    : payment-service et sa base
 #   --profile messagerie : RabbitMQ
 #   --profile plateforme : tout
 
@@ -194,6 +195,61 @@ services:
           memory: 512m
     restart: unless-stopped
 
+  payment-db:
+    image: postgres:18.7-alpine
+    profiles: [payment, plateforme]
+    environment:
+      POSTGRES_DB: ${PAYMENT_DB_NAME:?PAYMENT_DB_NAME manquant dans .env}
+      POSTGRES_USER: ${PAYMENT_DB_USER:?PAYMENT_DB_USER manquant dans .env}
+      POSTGRES_PASSWORD: ${PAYMENT_DB_PASSWORD:?PAYMENT_DB_PASSWORD manquant dans .env}
+    ports:
+      # 5436 côté machine : 5433 à 5435 sont pris par les bases d'order, catalog et inventory.
+      - "${PAYMENT_DB_PORT:-5436}:5432"
+    volumes:
+      - payment-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  payment-service:
+    build:
+      context: ../services/payment-service
+    image: quincaillerie/payment-service:local
+    profiles: [payment, plateforme]
+    depends_on:
+      payment-db:
+        condition: service_healthy
+      # Comme inventory-service : attendre la topologie si elle fait partie du lancement.
+      # Sans elle, le service démarre quand même et se connecte dès que la file existe.
+      rabbitmq-topologie:
+        condition: service_completed_successfully
+        required: false
+    environment:
+      PAYMENT_DB_HOST: payment-db
+      PAYMENT_DB_PORT: "5432"
+      PAYMENT_DB_NAME: ${PAYMENT_DB_NAME:?PAYMENT_DB_NAME manquant dans .env}
+      PAYMENT_DB_USER: ${PAYMENT_DB_USER:?PAYMENT_DB_USER manquant dans .env}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?PAYMENT_DB_PASSWORD manquant dans .env}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?RABBITMQ_USER manquant dans .env}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD manquant dans .env}
+    ports:
+      - "8084:8084"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8084/actuator/health/readiness"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+    restart: unless-stopped
+
   rabbitmq:
     # Courtier de messages : les événements entre services passent par l'exchange
     # « commerce.events » (cahier des charges). « management » : interface web d'administration.
@@ -253,4 +309,5 @@ volumes:
   order-db-data:
   catalog-db-data:
   inventory-db-data:
+  payment-db-data:
   rabbitmq-data:
