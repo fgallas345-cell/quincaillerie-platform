@@ -33,5 +33,42 @@ services:
       retries: 10
     restart: unless-stopped
 
+  order-service:
+    # Construit depuis le Dockerfile du service (chemin relatif à ce fichier).
+    build:
+      context: ../services/order-service
+    image: quincaillerie/order-service:local
+    profiles: [order]
+    depends_on:
+      order-db:
+        # Attendre que la base soit « healthy », pas seulement démarrée :
+        # sinon Flyway échouerait au démarrage du service.
+        condition: service_healthy
+    environment:
+      # Dans le réseau Docker, la base s'appelle « order-db » (nom du service) et écoute
+      # sur 5432. Le port 5433 n'existe que côté machine hôte.
+      ORDER_DB_HOST: order-db
+      ORDER_DB_PORT: "5432"
+      ORDER_DB_NAME: ${ORDER_DB_NAME:?ORDER_DB_NAME manquant dans .env}
+      ORDER_DB_USER: ${ORDER_DB_USER:?ORDER_DB_USER manquant dans .env}
+      ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:?ORDER_DB_PASSWORD manquant dans .env}
+    ports:
+      - "8081:8081"
+    healthcheck:
+      # La sonde readiness : le service est prêt quand il répond ET que sa base répond.
+      # wget est fourni par l'image Alpine (busybox) ; curl n'y est pas.
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/actuator/health/readiness | grep -q UP"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      # Délai de démarrage de la JVM pendant lequel un échec ne compte pas.
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          # La JVM en prendra 75 % (MaxRAMPercentage du Dockerfile).
+          memory: 512m
+    restart: unless-stopped
+
 volumes:
   order-db-data:

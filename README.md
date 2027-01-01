@@ -28,12 +28,26 @@ direct existe : `order-service` demande les prix à `catalog-service`.
 
 ## Démarrage
 
+### Tout lancer avec Docker (aucun Java nécessaire)
+
+```powershell
+Copy-Item .env.example .env   # une seule fois
+docker compose --env-file .env -f infra/docker-compose.yml --profile order up -d --build
+```
+
+`--build` reconstruit l'image d'order-service si le code a changé. Attendre que
+`docker compose --env-file .env -f infra/docker-compose.yml --profile order ps` affiche
+les deux conteneurs en `(healthy)`. Logs du service :
+`docker compose --env-file .env -f infra/docker-compose.yml --profile order logs -f order-service`.
+
+### Développer un service (base dans Docker, service sur le poste)
+
 ```powershell
 # 1. Configuration locale (une seule fois), puis adapter les valeurs si besoin
 Copy-Item .env.example .env
 
-# 2. Infrastructure : base de order-service (profil « order »)
-docker compose --env-file .env -f infra/docker-compose.yml --profile order up -d
+# 2. Infrastructure : seulement la base de order-service
+docker compose --env-file .env -f infra/docker-compose.yml --profile order up -d order-db
 
 # 3. Service
 cd services/order-service
