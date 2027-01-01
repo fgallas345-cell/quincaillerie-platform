@@ -68,9 +68,22 @@ chaque erreur : c'est l'identifiant à donner pour retrouver ce qui s'est passé
 Arrêter l'infrastructure : `docker compose --env-file .env -f infra/docker-compose.yml --profile order down`
 (les données restent dans le volume ; ajouter `-v` pour les effacer).
 
-| Service | Port | Base (port machine) |
-|---|---|---|
-| order-service | 8081 | PostgreSQL 18.7 (5433) |
+| Service | Port | Base (port machine) | Profil Compose |
+|---|---|---|---|
+| order-service | 8081 | PostgreSQL 18.7 (5433) | `order` |
+| catalog-service | 8082 | PostgreSQL 18.7 (5434) | `catalog` |
+
+### catalog-service (NestJS) en local
+
+```powershell
+docker compose --env-file .env -f infra/docker-compose.yml --profile catalog up -d catalog-db
+cd services/catalog-service
+npm ci               # une fois, après un clone ou un changement de package-lock.json
+npm run start:dev    # relance le service à chaque modification
+```
+
+Vérifications (les mêmes qu'en CI) : `npm run lint`, `npm run format:check`,
+`npm run typecheck`, `npm test`, `npm run test:e2e` (Docker requis), `npm run build`.
 
 ## Organisation du dépôt
 
