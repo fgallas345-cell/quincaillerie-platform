@@ -1,0 +1,13 @@
+# Ce que Docker n'envoie pas au moteur de construction (le « contexte »).
+node_modules/
+dist/
+coverage/
+test/
+*.tsbuildinfo
+*.log
+.env
+.env.*
+.vscode/
+.idea/
+Dockerfile
+.dockerignore
