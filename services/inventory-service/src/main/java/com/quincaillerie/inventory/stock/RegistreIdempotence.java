@@ -28,6 +28,26 @@ public class RegistreIdempotence {
         this.horloge = horloge;
     }
 
+    /**
+     * Retient l'annulation d'une commande, qu'une réservation existe ou non (messages dans le
+     * désordre : l'annulation peut arriver avant commande.creee).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void retenirAnnulation(UUID commandeId, String motif) {
+        jdbc.update("""
+                INSERT INTO annulation_recue (commande_id, motif, recue_le) VALUES (?, ?, ?)
+                ON CONFLICT (commande_id) DO NOTHING
+                """, commandeId, motif, Timestamp.from(horloge.instant()));
+    }
+
+    /** Vrai si une annulation de cette commande a déjà été reçue. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean estAnnulee(UUID commandeId) {
+        Boolean annulee = jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM annulation_recue WHERE commande_id = ?)", Boolean.class, commandeId);
+        return Boolean.TRUE.equals(annulee);
+    }
+
     /** @return vrai si l'événement est nouveau (à traiter), faux s'il a déjà été traité */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean marquerTraite(UUID eventId, String type) {

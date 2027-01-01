@@ -39,6 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ReservationTests {
 
     private static final Duration ATTENTE_MAX = Duration.ofSeconds(20);
+    private static final List<String> REPONSES_LUES = new ArrayList<>();
 
     @Autowired
     private RabbitTemplate rabbit;
@@ -114,8 +115,8 @@ class ReservationTests {
         publier(eventId, commande, Map.of(marteau, 3));
 
         attendreReponse(commande);
-        // Aucune seconde réponse pour cette commande, même en attendant.
-        assertThat(reponsesPendant(commande, Duration.ofSeconds(3))).isEmpty();
+        // Une seule réponse en tout pour cette commande, même en attendant.
+        assertThat(reponsesPendant(commande, Duration.ofSeconds(3))).hasSize(1);
         assertThat(reserve(marteau)).isEqualTo(3);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM evenement_traite WHERE event_id = ?", Long.class, eventId))
                 .isEqualTo(1);
@@ -231,6 +232,27 @@ class ReservationTests {
         assertThat(messagesDansLaFileMorte()).isEqualTo(avant);
     }
 
+    @Test
+    void uneAnnulationArriveeAvantLaCommandeEmpecheLaReservation() {
+        UUID marteau = creerStock(10);
+        UUID commande = UUID.randomUUID();
+        UUID annulation = UUID.randomUUID();
+
+        // Ordre non garanti (ADR-0008) : l'annulation arrive d'abord...
+        publierFin(annulation, "commande.annulee", commande);
+        attendreTraite(annulation);
+        UUID creation = UUID.randomUUID();
+        // ... puis la commande.
+        publier(creation, commande, Map.of(marteau, 3));
+
+        attendreTraite(creation);
+        assertThat(reserve(marteau)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM reservation WHERE commande_id = ?", Long.class, commande))
+                .isZero();
+        // Aucune réponse : order-service a déjà annulé la commande.
+        assertThat(reponsesPendant(commande, Duration.ofSeconds(2))).isEmpty();
+    }
+
     // ---------- Outils ----------
 
     private UUID reserverPour(UUID produit, int quantite) {
@@ -329,22 +351,31 @@ class ReservationTests {
         return reponsesPendant(commande, duree, false);
     }
 
+    /**
+     * Lire un message le retire de la file : toute réponse lue est gardée dans REPONSES_LUES, pour
+     * qu'un autre appel (ou un autre test) retrouve la sienne. Sans cela, attendre la réponse de la
+     * commande A détruirait celle de B si elle arrivait avant (cause d'un échec de R-09).
+     */
     private List<String> reponsesPendant(UUID commande, Duration duree, boolean premiereSeulement) {
-        var trouvees = new ArrayList<String>();
         long limite = System.nanoTime() + duree.toNanos();
         while (System.nanoTime() < limite) {
+            if (premiereSeulement && !reponsesLues(commande).isEmpty()) {
+                return reponsesLues(commande);
+            }
             Message recu = rabbit.receive(TestcontainersConfiguration.FILE_REPONSES, 500);
             if (recu != null) {
-                String texte = new String(recu.getBody(), StandardCharsets.UTF_8);
-                if (texte.contains(commande.toString())) {
-                    trouvees.add(texte);
-                    if (premiereSeulement) {
-                        return trouvees;
-                    }
+                synchronized (REPONSES_LUES) {
+                    REPONSES_LUES.add(new String(recu.getBody(), StandardCharsets.UTF_8));
                 }
             }
         }
-        return trouvees;
+        return reponsesLues(commande);
+    }
+
+    private static List<String> reponsesLues(UUID commande) {
+        synchronized (REPONSES_LUES) {
+            return REPONSES_LUES.stream().filter(texte -> texte.contains(commande.toString())).toList();
+        }
     }
 
     private long messagesDansLaFileMorte() {

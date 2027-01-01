@@ -71,8 +71,10 @@ public class ServiceReservation {
 
     /** La commande est annulée : le stock réservé redevient disponible (R-02). */
     public void traiterCommandeAnnulee(UUID eventId, CommandeAnnulee commande) {
-        avecNouvelsEssais(commande.commandeId(),
-                () -> terminer(eventId, CommandeAnnulee.TYPE, commande.commandeId(), false));
+        avecNouvelsEssais(commande.commandeId(), () -> {
+            registre.retenirAnnulation(commande.commandeId(), commande.motif());
+            terminer(eventId, CommandeAnnulee.TYPE, commande.commandeId(), false);
+        });
     }
 
     /**
@@ -102,8 +104,8 @@ public class ServiceReservation {
         }
         var trouvee = reservations.findByCommandeId(commandeId);
         if (trouvee.isEmpty()) {
-            // Rien n'a été réservé (stock refusé) : rien à rendre. L'annulation qui arrive AVANT
-            // commande.creee (messages dans le désordre) sera retenue à l'étape 4.5.
+            // Rien n'a été réservé (stock refusé, ou commande.creee pas encore arrivé : dans ce
+            // cas, l'annulation vient d'être retenue et la réservation n'aura jamais lieu).
             LOG.atInfo().addKeyValue("commandeId", commandeId).addKeyValue("type", type)
                     .log("Aucune réservation pour cette commande : rien à faire");
             return;
@@ -146,6 +148,16 @@ public class ServiceReservation {
     private void reserverOuRefuser(UUID eventId, CommandeCreee commande) {
         if (!registre.marquerTraite(eventId, CommandeCreee.TYPE)) {
             LOG.atInfo().addKeyValue("eventId", eventId).log("Événement déjà traité : ignoré (idempotence)");
+            return;
+        }
+        if (registre.estAnnulee(commande.commandeId())) {
+            // L'annulation est arrivée AVANT la commande (ordre non garanti, ADR-0008) : on ne
+            // réserve rien, et on ne répond rien (order-service a déjà annulé la commande).
+            // Si les deux messages sont traités exactement en même temps, aucun ne voit l'autre et la
+            // réservation peut se faire : order-service reçoit alors stock.reserve sur une commande
+            // ANNULEE et redemande la libération (ADR-0008). Le stock n'est jamais bloqué.
+            LOG.atInfo().addKeyValue("commandeId", commande.commandeId())
+                    .log("Commande déjà annulée avant son arrivée : rien n'est réservé");
             return;
         }
         if (reservations.findByCommandeId(commande.commandeId()).isPresent()) {
