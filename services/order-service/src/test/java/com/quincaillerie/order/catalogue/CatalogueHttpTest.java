@@ -11,6 +11,7 @@ import java.util.UUID;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.quincaillerie.order.web.FiltreCorrelationId;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -68,9 +69,22 @@ class CatalogueHttpTest {
      * d'exécution est instable, et un test instable finit ignoré.
      */
     private CatalogueHttp client(URI url) {
-        return new CatalogueHttp(RestClient.builder(),
-                new ProprietesCatalogue(url, Duration.ofSeconds(1), Duration.ofSeconds(1)));
+        return client(url, DisjoncteurCatalogueConfig.creer(REGLAGES_PAR_DEFAUT));
     }
+
+    private CatalogueHttp client(URI url, CircuitBreaker disjoncteur) {
+        return new CatalogueHttp(RestClient.builder(),
+                new ProprietesCatalogue(url, Duration.ofSeconds(1), Duration.ofSeconds(1), REGLAGES_PAR_DEFAUT),
+                disjoncteur);
+    }
+
+    /** Les réglages de production (application.yml). */
+    private static final ProprietesCatalogue.Disjoncteur REGLAGES_PAR_DEFAUT =
+            new ProprietesCatalogue.Disjoncteur(50, 10, 5, Duration.ofSeconds(10), 2);
+
+    /** Réglages courts pour tester le disjoncteur vite : 4 appels, ouvert 300 ms, 1 essai. */
+    private static final ProprietesCatalogue.Disjoncteur REGLAGES_RAPIDES =
+            new ProprietesCatalogue.Disjoncteur(50, 4, 4, Duration.ofMillis(300), 1);
 
     private CatalogueHttp client() {
         return client(URI.create(catalogue.baseUrl()));
@@ -178,5 +192,89 @@ class CatalogueHttpTest {
         assertThat(exception.getHeaders().getFirst("Retry-After")).isEqualTo("5");
         assertThat(exception.getBody().getType()).hasToString(
                 "https://api.quincaillerie.example/problemes/catalogue-indisponible");
+    }
+
+    // ---------- Disjoncteur ----------
+
+    @Test
+    void apresTropDEchecsLeDisjoncteurSOuvreEtNAppellePlusLeCatalogue() {
+        catalogue.stubFor(get(urlPathEqualTo("/api/v1/produits")).willReturn(aResponse().withStatus(503)));
+        CircuitBreaker disjoncteur = DisjoncteurCatalogueConfig.creer(REGLAGES_RAPIDES);
+        CatalogueHttp client = client(URI.create(catalogue.baseUrl()), disjoncteur);
+
+        for (int i = 0; i < 4; i++) {
+            assertThatThrownBy(() -> client.trouverProduits(List.of(MARTEAU)))
+                    .isInstanceOf(CatalogueIndisponibleException.class);
+        }
+        assertThat(disjoncteur.getState()).isEqualTo(CircuitBreaker.State.OPEN);
+
+        // Ouvert : 503 sans appel réseau. Le faux catalogue n'a reçu que les 4 premiers appels.
+        for (int i = 0; i < 10; i++) {
+            assertThatThrownBy(() -> client.trouverProduits(List.of(MARTEAU)))
+                    .isInstanceOf(CatalogueIndisponibleException.class);
+        }
+        catalogue.verify(4, getRequestedFor(urlPathEqualTo("/api/v1/produits")));
+    }
+
+    @Test
+    void disjoncteurOuvertFaceAUnCatalogueFigeLaReponseEstImmediate() {
+        // Catalogue figé : sans disjoncteur, chaque appel attendrait le délai de 1 s.
+        catalogue.stubFor(get(urlPathEqualTo("/api/v1/produits"))
+                .willReturn(aResponse().withFixedDelay(3_000).withBody(REPONSE)));
+        CircuitBreaker disjoncteur = DisjoncteurCatalogueConfig.creer(REGLAGES_RAPIDES);
+        disjoncteur.transitionToOpenState();
+        CatalogueHttp client = client(URI.create(catalogue.baseUrl()), disjoncteur);
+
+        long debut = System.nanoTime();
+        assertThatThrownBy(() -> client.trouverProduits(List.of(MARTEAU)))
+                .isInstanceOf(CatalogueIndisponibleException.class);
+        long attenteMs = (System.nanoTime() - debut) / 1_000_000;
+
+        assertThat(attenteMs).isLessThan(100);
+    }
+
+    @Test
+    void apresLaDureeDOuvertureUnAppelDEssaiRefermeLeDisjoncteurSiLeCatalogueEstRevenu()
+            throws InterruptedException {
+        CircuitBreaker disjoncteur = DisjoncteurCatalogueConfig.creer(REGLAGES_RAPIDES);
+        disjoncteur.transitionToOpenState();
+        catalogue.stubFor(get(urlPathEqualTo("/api/v1/produits"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody(REPONSE)));
+        CatalogueHttp client = client(URI.create(catalogue.baseUrl()), disjoncteur);
+
+        Thread.sleep(400); // plus que les 300 ms d'ouverture
+
+        assertThat(client.trouverProduits(List.of(MARTEAU))).containsKey(MARTEAU);
+        assertThat(disjoncteur.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+    }
+
+    @Test
+    void unAppelDEssaiQuiEchoueRouvreLeDisjoncteur() throws InterruptedException {
+        CircuitBreaker disjoncteur = DisjoncteurCatalogueConfig.creer(REGLAGES_RAPIDES);
+        disjoncteur.transitionToOpenState();
+        catalogue.stubFor(get(urlPathEqualTo("/api/v1/produits")).willReturn(aResponse().withStatus(503)));
+        CatalogueHttp client = client(URI.create(catalogue.baseUrl()), disjoncteur);
+
+        Thread.sleep(400);
+
+        assertThatThrownBy(() -> client.trouverProduits(List.of(MARTEAU)))
+                .isInstanceOf(CatalogueIndisponibleException.class);
+        assertThat(disjoncteur.getState()).isEqualTo(CircuitBreaker.State.OPEN);
+    }
+
+    @Test
+    void desErreurs4xxNOuvrentPasLeDisjoncteur() {
+        catalogue.stubFor(get(urlPathEqualTo("/api/v1/produits")).willReturn(aResponse().withStatus(400)));
+        CircuitBreaker disjoncteur = DisjoncteurCatalogueConfig.creer(REGLAGES_RAPIDES);
+        CatalogueHttp client = client(URI.create(catalogue.baseUrl()), disjoncteur);
+
+        for (int i = 0; i < 8; i++) {
+            assertThatThrownBy(() -> client.trouverProduits(List.of(MARTEAU)))
+                    .isInstanceOf(HttpClientErrorException.class);
+        }
+
+        // Un bug de notre côté ne doit pas couper l'accès à un catalogue qui fonctionne.
+        assertThat(disjoncteur.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+        catalogue.verify(8, getRequestedFor(urlPathEqualTo("/api/v1/produits")));
     }
 }

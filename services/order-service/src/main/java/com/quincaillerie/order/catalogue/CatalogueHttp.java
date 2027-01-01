@@ -10,6 +10,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.quincaillerie.order.web.FiltreCorrelationId;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -33,6 +35,8 @@ import org.springframework.web.client.RestClient;
  *   <li>Le X-Correlation-Id de la requête en cours est transmis : les logs des deux services
  *       se retrouvent avec le même identifiant.</li>
  *   <li>Panne, délai dépassé, erreur 5xx : {@link CatalogueIndisponibleException} (503).</li>
+ *   <li>Disjoncteur ({@link DisjoncteurCatalogueConfig}) : après trop d'échecs, 503 immédiat
+ *       sans même appeler le catalogue, puis appels d'essai pour savoir s'il est revenu.</li>
  * </ul>
  */
 @Component
@@ -41,8 +45,11 @@ public class CatalogueHttp implements Catalogue {
     private static final Logger LOG = LoggerFactory.getLogger(CatalogueHttp.class);
 
     private final RestClient client;
+    private final CircuitBreaker disjoncteur;
 
-    public CatalogueHttp(RestClient.Builder constructeur, ProprietesCatalogue proprietes) {
+    public CatalogueHttp(RestClient.Builder constructeur, ProprietesCatalogue proprietes,
+                         CircuitBreaker disjoncteur) {
+        this.disjoncteur = disjoncteur;
         HttpClient clientJdk = HttpClient.newBuilder()
                 .connectTimeout(proprietes.delaiConnexion())
                 // HTTP/1.1 : catalog-service (Node) ne parle pas HTTP/2 en clair ; sans ce
@@ -87,17 +94,16 @@ public class CatalogueHttp implements Catalogue {
                 .collect(Collectors.toUnmodifiableMap(ProduitCatalogue::id, Function.identity()));
     }
 
+    /** L'appel, à travers le disjoncteur, avec la traduction des pannes en 503. */
     private PageRecue appeler(Set<UUID> ids) {
         String liste = ids.stream().map(UUID::toString).sorted().collect(Collectors.joining(","));
         try {
-            PageRecue page = client.get()
-                    .uri(uri -> uri.path("/api/v1/produits").queryParam("ids", liste).build())
-                    .retrieve()
-                    .body(PageRecue.class);
-            if (page == null || page.contenu() == null) {
-                throw new IllegalStateException("Réponse vide de catalog-service");
-            }
-            return page;
+            // Le disjoncteur décide s'il laisse passer l'appel, et compte son résultat.
+            return disjoncteur.executeSupplier(() -> appelHttp(liste));
+        } catch (CallNotPermittedException e) {
+            // Disjoncteur ouvert : aucun appel réseau, réponse en quelques millisecondes.
+            LOG.atWarn().log("Catalogue non appelé : disjoncteur ouvert");
+            throw new CatalogueIndisponibleException(e);
         } catch (ResourceAccessException e) {
             // Connexion refusée, nom inconnu, délai dépassé : le catalogue est injoignable.
             LOG.atWarn().addKeyValue("cause", e.getMostSpecificCause().toString())
@@ -111,5 +117,16 @@ public class CatalogueHttp implements Catalogue {
         }
         // Une 4xx n'est PAS attrapée : elle voudrait dire que NOTRE requête est fausse (un
         // bug d'order-service). Elle remonte en 500, avec sa trace complète dans les logs.
+    }
+
+    private PageRecue appelHttp(String liste) {
+        PageRecue page = client.get()
+                .uri(uri -> uri.path("/api/v1/produits").queryParam("ids", liste).build())
+                .retrieve()
+                .body(PageRecue.class);
+        if (page == null || page.contenu() == null) {
+            throw new IllegalStateException("Réponse vide de catalog-service");
+        }
+        return page;
     }
 }

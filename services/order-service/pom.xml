@@ -24,6 +24,7 @@
         <springdoc.version>3.2.1</springdoc.version>
         <jacoco.version>0.8.16</jacoco.version>
         <wiremock.version>3.13.3</wiremock.version>
+        <resilience4j.version>2.4.0</resilience4j.version>
         <!-- Vide par défaut ; JaCoCo (couverture de tests) y ajoute son agent. -->
         <argLine/>
     </properties>
@@ -39,6 +40,13 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-restclient</artifactId>
+        </dependency>
+        <!-- Disjoncteur (circuit breaker) sur l'appel au catalogue. Le module seul, sans la
+             surcouche Spring : les réglages restent visibles dans le code et testables. -->
+        <dependency>
+            <groupId>io.github.resilience4j</groupId>
+            <artifactId>resilience4j-circuitbreaker</artifactId>
+            <version>${resilience4j.version}</version>
         </dependency>
         <!-- Validation des données reçues (@NotNull, @Size...) -->
         <dependency>

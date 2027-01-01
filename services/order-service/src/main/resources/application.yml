@@ -52,6 +52,14 @@ catalogue:
   # Cahier des charges : timeout de 2 s sur l'appel REST.
   delai-connexion: 1s
   delai-reponse: 2s
+  # Disjoncteur : sur les 10 derniers appels (5 au moins), plus de 50 % d'échecs l'ouvre.
+  # Ouvert : 503 immédiat pendant 10 s, sans appeler le catalogue. Puis 2 appels d'essai.
+  disjoncteur:
+    taux-echec: 50
+    fenetre: 10
+    appels-minimum: 5
+    duree-ouvert: 10s
+    appels-essai: 2
 
 server:
   # Ports de la plateforme : gateway 8080, order 8081, catalog 8082,

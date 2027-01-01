@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.quincaillerie.order.TestcontainersConfiguration;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -60,6 +61,10 @@ class CommandeAvecCatalogueHttpTests {
     @Autowired
     private MockMvcTester mvc;
 
+    /** Le disjoncteur de l'application : unique, partagé par toutes les requêtes. */
+    @Autowired
+    private CircuitBreaker disjoncteur;
+
     private String client;
 
     @BeforeEach
@@ -68,8 +73,10 @@ class CommandeAvecCatalogueHttpTests {
     }
 
     @AfterEach
-    void viderLeFauxCatalogue() {
+    void remettreAZero() {
         CATALOGUE.resetAll();
+        // Sans cette remise à zéro, un test qui ouvre le disjoncteur ferait échouer les suivants.
+        disjoncteur.reset();
     }
 
     @Test
@@ -123,12 +130,45 @@ class CommandeAvecCatalogueHttpTests {
                 .bodyJson().extractingPath("$.totalElements").isEqualTo(1);
     }
 
+@Test
+    void r08ApresPlusieursEchecsLesCommandesRecoivent503ImmediatementMemeFaceAUnCatalogueFige() {
+        CATALOGUE.stubFor(get(urlPathEqualTo("/api/v1/produits")).willReturn(aResponse().withStatus(503)));
+        // 5 échecs : le minimum d'appels avant que le disjoncteur puisse s'ouvrir.
+        for (int i = 0; i < 5; i++) {
+            assertThat(passerAvecCle(UUID.randomUUID().toString())).hasStatus(HttpStatus.SERVICE_UNAVAILABLE);
+        }
+        assertThat(disjoncteur.getState()).isEqualTo(CircuitBreaker.State.OPEN);
+
+        // Le catalogue se fige : sans disjoncteur, chaque commande attendrait 2 s.
+        CATALOGUE.resetAll();
+        CATALOGUE.stubFor(get(urlPathEqualTo("/api/v1/produits"))
+                .willReturn(aResponse().withFixedDelay(5_000).withStatus(200)));
+        long debut = System.nanoTime();
+        MvcTestResult reponse = passerAvecCle(UUID.randomUUID().toString());
+        long attenteMs = (System.nanoTime() - debut) / 1_000_000;
+
+        assertThat(reponse).hasStatus(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(attenteMs).isLessThan(500);
+        // Aucun appel n'est parti vers le catalogue figé, et aucune commande n'a été créée.
+        CATALOGUE.verify(0, getRequestedFor(urlPathEqualTo("/api/v1/produits")));
+        assertThat(mvc.get().uri("/api/v1/commandes").header("X-Client-Id", client))
+                .bodyJson().extractingPath("$.totalElements").isEqualTo(0);
+    }
+
     private final String cle = UUID.randomUUID().toString();
 
     private MvcTestResult passer(String correlationId) {
+        return passerAvecCle(cle, correlationId);
+    }
+
+    private MvcTestResult passerAvecCle(String idempotencyKey) {
+        return passerAvecCle(idempotencyKey, "suivi-" + idempotencyKey);
+    }
+
+    private MvcTestResult passerAvecCle(String idempotencyKey, String correlationId) {
         return mvc.post().uri("/api/v1/commandes")
                 .header("X-Client-Id", client)
-                .header("Idempotency-Key", cle)
+                .header("Idempotency-Key", idempotencyKey)
                 .header("X-Correlation-Id", correlationId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
