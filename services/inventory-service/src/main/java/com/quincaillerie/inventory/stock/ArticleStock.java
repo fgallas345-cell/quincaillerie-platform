@@ -30,6 +30,10 @@ public class ArticleStock {
     @Column(name = "modifie_le", nullable = false)
     private Instant modifieLe;
 
+    /** EF-14 : sous ce disponible, l'article apparaît dans les alertes du back-office. */
+    @Column(name = "seuil_alerte", nullable = false)
+    private int seuilAlerte;
+
     /**
      * Verrou optimiste. Chaque modification fait « UPDATE … WHERE version = ? » : si une autre
      * transaction a modifié l'article entre-temps, aucune ligne ne correspond, et Hibernate lève
@@ -90,6 +94,46 @@ public class ArticleStock {
             throw new IllegalStateException("Quantité réservée insuffisante : " + quantite + " demandés, "
                     + quantiteReservee + " réservés pour " + produitId);
         }
+    }
+
+    /**
+     * Vrai si l'ajustement est possible : le physique ne descend jamais sous ce qui est déjà
+     * promis à des commandes (le réservé), ni sous zéro.
+     */
+    public boolean peutAjuster(int variation) {
+        long apres = (long) quantitePhysique + variation;
+        return variation != 0 && apres >= quantiteReservee && apres <= Integer.MAX_VALUE;
+    }
+
+    /** EF-10 : ajustement du gérant (réception, casse, inventaire), par variation signée. */
+    void ajuster(int variation, Instant maintenant) {
+        if (!peutAjuster(variation)) {
+            throw new IllegalStateException("Ajustement impossible : " + variation + " sur " + quantitePhysique
+                    + " (dont " + quantiteReservee + " réservés) pour " + produitId);
+        }
+        quantitePhysique += variation;
+        modifieLe = maintenant;
+    }
+
+    void definirSeuil(int seuil, Instant maintenant) {
+        if (seuil < 0) {
+            throw new IllegalArgumentException("Seuil négatif : " + seuil);
+        }
+        seuilAlerte = seuil;
+        modifieLe = maintenant;
+    }
+
+    /** EF-14 : strictement sous le seuil. Seuil 0 (par défaut) : jamais d'alerte. */
+    public boolean sousLeSeuil() {
+        return disponible() < seuilAlerte;
+    }
+
+    public int getSeuilAlerte() {
+        return seuilAlerte;
+    }
+
+    public Instant getModifieLe() {
+        return modifieLe;
     }
 
     public UUID getProduitId() {

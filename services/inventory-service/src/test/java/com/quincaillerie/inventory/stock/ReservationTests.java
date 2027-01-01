@@ -183,6 +183,13 @@ class ReservationTests {
         assertThat(physique(marteau)).isEqualTo(7);
         assertThat(reserve(marteau)).isZero();
         assertThat(statutReservation(commande)).isEqualTo("CONFIRMEE");
+        // EF-10 : la vente est tracée, une seule fois, avec la commande.
+        var ventes = jdbc.queryForList("""
+                SELECT variation, physique_apres, auteur, commande_id FROM mouvement_stock
+                WHERE produit_id = ? AND type = 'VENTE'""", marteau);
+        assertThat(ventes).hasSize(1);
+        assertThat(ventes.getFirst()).containsEntry("variation", -3).containsEntry("physique_apres", 7)
+                .containsEntry("auteur", "inventory-service").containsEntry("commande_id", commande);
     }
 
     @Test

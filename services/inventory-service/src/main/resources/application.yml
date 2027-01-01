@@ -47,6 +47,16 @@ messagerie:
 outbox:
   intervalle: 500ms
 
+springdoc:
+  api-docs:
+    # Description OpenAPI en JSON : http://localhost:8083/v3/api-docs
+    path: /v3/api-docs
+  swagger-ui:
+    # Interface web pour lire et essayer l'API : http://localhost:8083/swagger-ui.html
+    path: /swagger-ui.html
+  # Seules les routes métier sont documentées, pas l'actuator.
+  paths-to-match: /api/**
+
 server:
   # Ports de la plateforme : gateway 8080, order 8081, catalog 8082, inventory 8083, payment 8084.
   port: 8083

@@ -21,6 +21,7 @@
     <properties>
         <java.version>25</java.version>
         <!-- Versions des dépendances que le parent Spring Boot ne gère pas. -->
+        <springdoc.version>3.2.1</springdoc.version>
         <jacoco.version>0.8.16</jacoco.version>
         <json-schema-validator.version>3.0.9</json-schema-validator.version>
         <!-- Vide par défaut ; JaCoCo (couverture de tests) y ajoute son agent. -->
@@ -34,6 +35,12 @@
             <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
         <!-- RabbitMQ : consommation des événements (commande.creee...) et publication (outbox) -->
+        <!-- Documentation OpenAPI (/v3/api-docs, /swagger-ui.html), comme order-service -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>${springdoc.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-rabbitmq</artifactId>
@@ -207,6 +214,7 @@
                                     <element>PACKAGE</element>
                                     <includes>
                                         <include>com.quincaillerie.inventory.stock</include>
+                                        <include>com.quincaillerie.inventory.stock.api</include>
                                     </includes>
                                     <limits>
                                         <limit>

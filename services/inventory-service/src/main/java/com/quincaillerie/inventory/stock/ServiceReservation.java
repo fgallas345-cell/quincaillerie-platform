@@ -43,16 +43,18 @@ public class ServiceReservation {
 
     private final ArticleStockRepository articles;
     private final ReservationRepository reservations;
+    private final MouvementStockRepository mouvements;
     private final RegistreIdempotence registre;
     private final Outbox outbox;
     private final Clock horloge;
     private final TransactionTemplate transaction;
 
     public ServiceReservation(ArticleStockRepository articles, ReservationRepository reservations,
-                              RegistreIdempotence registre, Outbox outbox, Clock horloge,
-                              PlatformTransactionManager gestionnaire) {
+                              MouvementStockRepository mouvements, RegistreIdempotence registre, Outbox outbox,
+                              Clock horloge, PlatformTransactionManager gestionnaire) {
         this.articles = articles;
         this.reservations = reservations;
+        this.mouvements = mouvements;
         this.registre = registre;
         this.outbox = outbox;
         this.horloge = horloge;
@@ -132,6 +134,8 @@ public class ServiceReservation {
             }
             if (confirmer) {
                 article.sortir(ligne.quantite(), maintenant);
+                // Le stock physique baisse : le mouvement est tracé (EF-10), comme un ajustement.
+                mouvements.save(MouvementStock.vente(article, ligne.quantite(), commandeId, maintenant));
             } else {
                 article.liberer(ligne.quantite(), maintenant);
             }

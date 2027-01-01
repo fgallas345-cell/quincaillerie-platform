@@ -87,4 +87,32 @@ class ArticleStockTest {
         assertThatThrownBy(() -> article.liberer(0, Instant.EPOCH)).isInstanceOf(IllegalStateException.class);
         assertThat(article.getQuantiteReservee()).isEqualTo(2);
     }
+
+    @Test
+    void unAjustementNeFaitJamaisPasserLePhysiqueSousLeReserve() {
+        ArticleStock article = new ArticleStock(UUID.randomUUID(), 10, Instant.EPOCH);
+        article.reserver(4, Instant.EPOCH);
+
+        assertThat(article.peutAjuster(-6)).isTrue();
+        assertThat(article.peutAjuster(-7)).isFalse();
+        assertThat(article.peutAjuster(0)).isFalse();
+        assertThatThrownBy(() -> article.ajuster(-7, Instant.EPOCH)).isInstanceOf(IllegalStateException.class);
+
+        article.ajuster(-6, Instant.EPOCH);
+        assertThat(article.getQuantitePhysique()).isEqualTo(4);
+        assertThat(article.disponible()).isZero();
+    }
+
+    @Test
+    void unArticleEstSousLeSeuilQuandSonDisponibleEstStrictementInferieur() {
+        ArticleStock article = new ArticleStock(UUID.randomUUID(), 5, Instant.EPOCH);
+        assertThat(article.sousLeSeuil()).as("seuil 0 : jamais d'alerte").isFalse();
+
+        article.definirSeuil(5, Instant.EPOCH);
+        assertThat(article.sousLeSeuil()).as("5 disponibles, seuil 5").isFalse();
+
+        article.reserver(1, Instant.EPOCH);
+        assertThat(article.sousLeSeuil()).as("4 disponibles, seuil 5").isTrue();
+        assertThatThrownBy(() -> article.definirSeuil(-1, Instant.EPOCH)).isInstanceOf(IllegalArgumentException.class);
+    }
 }
