@@ -22,7 +22,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "migration:show": "typeorm migration:show -d dist/base-de-donnees/data-source.js",
     "migration:run": "typeorm migration:run -d dist/base-de-donnees/data-source.js",
-    "migration:revert": "typeorm migration:revert -d dist/base-de-donnees/data-source.js"
+    "migration:revert": "typeorm migration:revert -d dist/base-de-donnees/data-source.js",
+    "test:e2e:cov": "vitest run --config ./vitest.config.e2e.ts --coverage"
   },
   "dependencies": {
     "@elastic/ecs-pino-format": "1.5.0",

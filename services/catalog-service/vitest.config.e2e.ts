@@ -14,5 +14,18 @@ export default defineConfig({
     // Logs coupés pendant les tests (sinon des centaines de lignes JSON). Les tests qui
     // vérifient les logs les écrivent dans un flux en mémoire.
     env: { LOG_LEVEL: 'silent' },
+    // Couverture (npm run test:e2e:cov) : mesurée sur les tests de bout en bout, qui
+    // exercent les règles métier de la requête HTTP jusqu'à la base.
+    coverage: {
+      provider: 'v8',
+      // « Code métier » (cahier des charges : 80 %) : le catalogue, ses erreurs et le
+      // contrôle d'accès. La configuration, la journalisation et main.ts n'y sont pas,
+      // comme dans order-service.
+      include: ['src/catalogue/**', 'src/erreurs/**', 'src/securite/**'],
+      exclude: ['**/*.spec.ts'],
+      reporter: ['text-summary', 'html', 'json-summary'],
+      reportsDirectory: './coverage',
+      thresholds: { lines: 80 },
+    },
   },
 });
