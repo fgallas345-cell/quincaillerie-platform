@@ -11,6 +11,8 @@ import com.quincaillerie.order.catalogue.ProduitCatalogue;
 import com.quincaillerie.order.commande.domaine.Commande;
 import com.quincaillerie.order.commande.domaine.CommandeRepository;
 import com.quincaillerie.order.commande.domaine.LigneACreer;
+import com.quincaillerie.order.evenements.CommandeCreee;
+import com.quincaillerie.order.evenements.Outbox;
 import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,14 +39,16 @@ public class CommandeService {
     private final CommandeRepository commandes;
     private final Catalogue catalogue;
     private final Clock horloge;
+    private final Outbox outbox;
     private final TransactionTemplate transaction;
     private final TransactionTemplate lecture;
 
-    public CommandeService(CommandeRepository commandes, Catalogue catalogue, Clock horloge,
+    public CommandeService(CommandeRepository commandes, Catalogue catalogue, Clock horloge, Outbox outbox,
                            PlatformTransactionManager gestionnaire) {
         this.commandes = commandes;
         this.catalogue = catalogue;
         this.horloge = horloge;
+        this.outbox = outbox;
         this.transaction = new TransactionTemplate(gestionnaire);
         this.lecture = new TransactionTemplate(gestionnaire);
         this.lecture.setReadOnly(true);
@@ -104,6 +108,13 @@ public class CommandeService {
         // saveAndFlush : envoie l'INSERT tout de suite, pour qu'une violation de contrainte
         // soit levée ici, dans ce try, et pas plus tard au commit.
         commandes.saveAndFlush(commande);
+        // Dans la MÊME transaction que la commande (ADR-0008) : la commande et son événement
+        // sont enregistrés ensemble, ou pas du tout. RabbitMQ n'est pas appelé ici : le relais
+        // de l'outbox publiera l'événement, même si RabbitMQ est arrêté en ce moment (R-06).
+        outbox.enregistrer(CommandeCreee.TYPE, new CommandeCreee(commande.getId(),
+                commande.getLignes().stream()
+                        .map(ligne -> new CommandeCreee.Ligne(ligne.getProduitId(), ligne.getQuantite()))
+                        .toList()));
         // Log structuré : chaque valeur devient un champ JSON qu'on peut filtrer dans Grafana.
         // Jamais le téléphone : aucune donnée personnelle complète dans les logs.
         LOG.atInfo()

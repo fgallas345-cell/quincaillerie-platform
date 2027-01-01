@@ -25,6 +25,7 @@
         <jacoco.version>0.8.16</jacoco.version>
         <wiremock.version>3.13.3</wiremock.version>
         <resilience4j.version>2.4.0</resilience4j.version>
+        <json-schema-validator.version>3.0.9</json-schema-validator.version>
         <!-- Vide par défaut ; JaCoCo (couverture de tests) y ajoute son agent. -->
         <argLine/>
     </properties>
@@ -40,6 +41,11 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-restclient</artifactId>
+        </dependency>
+        <!-- RabbitMQ : publication des événements (outbox) et, plus tard, leur consommation -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-rabbitmq</artifactId>
         </dependency>
         <!-- Disjoncteur (circuit breaker) sur l'appel au catalogue. Le module seul, sans la
              surcouche Spring : les réglages restent visibles dans le code et testables. -->
@@ -127,6 +133,25 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-rabbitmq-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Un vrai RabbitMQ dans Docker pour les tests, même image qu'en local -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-rabbitmq</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Vérifie que les événements publiés respectent les contrats de contracts/
+             (cahier des charges : format vérifié des deux côtés). Utilise Jackson 3. -->
+        <dependency>
+            <groupId>com.networknt</groupId>
+            <artifactId>json-schema-validator</artifactId>
+            <version>${json-schema-validator.version}</version>
             <scope>test</scope>
         </dependency>
         <!-- WireMock : un vrai serveur HTTP programmé par les tests, pour simuler catalog-service

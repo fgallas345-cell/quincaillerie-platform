@@ -18,6 +18,22 @@ spring:
     # requête HTTP : évite des requêtes SQL cachées pendant l'écriture du JSON.
     open-in-view: false
 
+  rabbitmq:
+    # Valeurs par défaut identiques à .env.example ; dans Docker : RABBITMQ_HOST=rabbitmq.
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:quincaillerie}
+    password: ${RABBITMQ_PASSWORD:change-me}
+    # Sans réglage, une connexion vers un hôte qui ne répond pas attend 60 s.
+    connection-timeout: 2s
+    # Accusés de réception de RabbitMQ (publisher confirms), attendus par le relais de
+    # l'outbox avant de marquer un message publié. « simple » : attente explicite.
+    publisher-confirm-type: simple
+
+outbox:
+  # Fréquence du relais de l'outbox.
+  intervalle: 500ms
+
   flyway:
     # Scripts dans src/main/resources/db/migration, appliqués au démarrage.
     locations: classpath:db/migration
