@@ -1,5 +1,7 @@
 package com.quincaillerie.order.commande.application;
 
+import java.io.Serial;
+
 import java.util.List;
 import java.util.UUID;
 
@@ -13,6 +15,9 @@ import org.springframework.web.ErrorResponseException;
  * La liste complète est renvoyée, pour que l'interface puisse tout corriger en une fois.
  */
 public class ProduitsIndisponiblesException extends ErrorResponseException {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     public ProduitsIndisponiblesException(List<UUID> inconnus, List<UUID> desactives) {
         super(HttpStatus.BAD_REQUEST, probleme(inconnus, desactives), null);

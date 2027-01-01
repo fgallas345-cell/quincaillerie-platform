@@ -1,5 +1,7 @@
 package com.quincaillerie.order.commande.application;
 
+import java.io.Serial;
+
 import com.quincaillerie.order.commun.TypesProbleme;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -10,6 +12,9 @@ import org.springframework.web.ErrorResponseException;
  * il doit générer une nouvelle clé pour chaque nouvelle commande.
  */
 public class CleIdempotenceReutiliseeException extends ErrorResponseException {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     public CleIdempotenceReutiliseeException() {
         super(HttpStatus.CONFLICT, probleme(), null);

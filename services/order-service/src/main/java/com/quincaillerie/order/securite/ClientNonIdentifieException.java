@@ -1,5 +1,7 @@
 package com.quincaillerie.order.securite;
 
+import java.io.Serial;
+
 import com.quincaillerie.order.commun.TypesProbleme;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -12,6 +14,9 @@ import org.springframework.web.ErrorResponseException;
  * réponse HTTP avec le bon statut et un corps JSON standard, sans code en plus.
  */
 public class ClientNonIdentifieException extends ErrorResponseException {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     public ClientNonIdentifieException() {
         super(HttpStatus.UNAUTHORIZED, probleme(), null);
