@@ -70,5 +70,25 @@ services:
           memory: 512m
     restart: unless-stopped
 
+  catalog-db:
+    # Une base par service (ADR-0003) : même image figée que order-db, instance séparée.
+    image: postgres:18.7-alpine
+    profiles: [catalog]
+    environment:
+      POSTGRES_DB: ${CATALOG_DB_NAME:?CATALOG_DB_NAME manquant dans .env}
+      POSTGRES_USER: ${CATALOG_DB_USER:?CATALOG_DB_USER manquant dans .env}
+      POSTGRES_PASSWORD: ${CATALOG_DB_PASSWORD:?CATALOG_DB_PASSWORD manquant dans .env}
+    ports:
+      - "${CATALOG_DB_PORT:-5434}:5432"
+    volumes:
+      - catalog-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
 volumes:
   order-db-data:
+  catalog-db-data:
