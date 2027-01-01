@@ -40,7 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Import(TestcontainersConfiguration.class)
 class CommandeAvecCatalogueHttpTests {
 
-    private static final UUID MARTEAU = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final UUID MARTEAU = UUID.fromString("00000000-0000-4000-8000-000000000001");
     private static final WireMockServer CATALOGUE = new WireMockServer(options().dynamicPort());
 
     static {
@@ -153,6 +153,24 @@ class CommandeAvecCatalogueHttpTests {
         CATALOGUE.verify(0, getRequestedFor(urlPathEqualTo("/api/v1/produits")));
         assertThat(mvc.get().uri("/api/v1/commandes").header("X-Client-Id", client))
                 .bodyJson().extractingPath("$.totalElements").isEqualTo(0);
+    }
+
+    @Test
+    void unIdentifiantNonConformeDonne400SansAppelerLeCatalogue() {
+        MvcTestResult reponse = mvc.post().uri("/api/v1/commandes")
+                .header("X-Client-Id", client)
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        { "telephone": "770000001",
+                          "lignes": [ { "produitId": "00000000-0000-0000-0000-000000000001", "quantite": 1 } ] }
+                        """)
+                .exchange();
+
+        // Avant la correction : 500, car le catalogue répondait 400 à notre appel.
+        assertThat(reponse).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(reponse).bodyJson().extractingPath("$.erreurs[0].champ").isEqualTo("lignes[0].produitId");
+        CATALOGUE.verify(0, getRequestedFor(urlPathEqualTo("/api/v1/produits")));
     }
 
     private final String cle = UUID.randomUUID().toString();

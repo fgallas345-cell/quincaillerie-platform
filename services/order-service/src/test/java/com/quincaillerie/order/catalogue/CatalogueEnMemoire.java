@@ -18,12 +18,12 @@ import java.util.stream.Stream;
 public class CatalogueEnMemoire implements Catalogue {
 
     // Identifiants fixes, pour pouvoir les utiliser dans les tests et à la main.
-    public static final UUID MARTEAU = UUID.fromString("00000000-0000-0000-0000-000000000001");
-    public static final UUID TOURNEVIS = UUID.fromString("00000000-0000-0000-0000-000000000002");
-    public static final UUID SAC_CIMENT = UUID.fromString("00000000-0000-0000-0000-000000000003");
-    public static final UUID BROUETTE = UUID.fromString("00000000-0000-0000-0000-000000000004");
+    public static final UUID MARTEAU = UUID.fromString("00000000-0000-4000-8000-000000000001");
+    public static final UUID TOURNEVIS = UUID.fromString("00000000-0000-4000-8000-000000000002");
+    public static final UUID SAC_CIMENT = UUID.fromString("00000000-0000-4000-8000-000000000003");
+    public static final UUID BROUETTE = UUID.fromString("00000000-0000-4000-8000-000000000004");
     /** Produit désactivé par le gérant : sert à tester EF-02. */
-    public static final UUID PERCEUSE_RETIREE = UUID.fromString("00000000-0000-0000-0000-000000000005");
+    public static final UUID PERCEUSE_RETIREE = UUID.fromString("00000000-0000-4000-8000-000000000005");
 
     private final Map<UUID, ProduitCatalogue> produits = Stream.of(
                     new ProduitCatalogue(MARTEAU, "Marteau de charpentier 500 g", 4_500, true),

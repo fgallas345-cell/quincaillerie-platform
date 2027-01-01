@@ -35,8 +35,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class CatalogueHttpTest {
 
-    private static final UUID MARTEAU = UUID.fromString("00000000-0000-0000-0000-000000000001");
-    private static final UUID PERCEUSE = UUID.fromString("00000000-0000-0000-0000-000000000005");
+    private static final UUID MARTEAU = UUID.fromString("00000000-0000-4000-8000-000000000001");
+    private static final UUID PERCEUSE = UUID.fromString("00000000-0000-4000-8000-000000000005");
 
     /** Même forme de réponse que catalog-service, avec des champs en plus, ignorés. */
     private static final String REPONSE = """

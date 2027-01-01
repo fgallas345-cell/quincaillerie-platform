@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
+import com.quincaillerie.order.commun.IdentifiantConforme;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
@@ -21,7 +23,7 @@ import jakarta.validation.constraints.Size;
  *
  * <pre>
  * { "telephone": "770000001",
- *   "lignes": [ { "produitId": "00000000-0000-0000-0000-000000000001", "quantite": 2 } ] }
+ *   "lignes": [ { "produitId": "00000000-0000-4000-8000-000000000001", "quantite": 2 } ] }
  * </pre>
  */
 public record PasserCommandeRequete(
@@ -36,7 +38,7 @@ public record PasserCommandeRequete(
         List<@NotNull @Valid LigneRequete> lignes) {
 
     public record LigneRequete(
-            @NotNull UUID produitId,
+            @NotNull @IdentifiantConforme UUID produitId,
             @NotNull @Min(1) @Max(1000) Integer quantite) {
     }
 

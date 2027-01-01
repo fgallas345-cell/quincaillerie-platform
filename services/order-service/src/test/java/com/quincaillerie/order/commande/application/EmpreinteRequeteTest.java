@@ -9,8 +9,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class EmpreinteRequeteTest {
 
-    private static final UUID A = UUID.fromString("00000000-0000-0000-0000-00000000000a");
-    private static final UUID B = UUID.fromString("00000000-0000-0000-0000-00000000000b");
+    private static final UUID A = UUID.fromString("00000000-0000-4000-8000-00000000000a");
+    private static final UUID B = UUID.fromString("00000000-0000-4000-8000-00000000000b");
 
     @Test
     void lEmpreinteEstUnSha256EnHexadecimal() {
