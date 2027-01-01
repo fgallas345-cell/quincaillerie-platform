@@ -1,5 +1,6 @@
 package com.quincaillerie.order.web;
 
+import com.quincaillerie.order.CatalogueDeTestConfiguration;
 import com.quincaillerie.order.TestcontainersConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,7 +28,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import({TestcontainersConfiguration.class, ErreurImprevueTests.ControleurQuiPlante.class})
+@Import({TestcontainersConfiguration.class, CatalogueDeTestConfiguration.class,
+        ErreurImprevueTests.ControleurQuiPlante.class})
 @ExtendWith(OutputCaptureExtension.class)
 class ErreurImprevueTests {
 

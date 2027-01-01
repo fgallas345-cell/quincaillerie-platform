@@ -2,6 +2,7 @@ package com.quincaillerie.order.web;
 
 import java.util.UUID;
 
+import com.quincaillerie.order.CatalogueDeTestConfiguration;
 import com.quincaillerie.order.TestcontainersConfiguration;
 import com.quincaillerie.order.catalogue.CatalogueEnMemoire;
 import org.junit.jupiter.api.Test;
@@ -26,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, CatalogueDeTestConfiguration.class})
 @ExtendWith(OutputCaptureExtension.class)
 class ObservabiliteEtErreursTests {
 

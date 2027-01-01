@@ -19,6 +19,7 @@ public final class TypesProbleme {
     public static final URI COMMANDE_INTROUVABLE = URI.create(BASE + "commande-introuvable");
     public static final URI PRODUITS_INDISPONIBLES = URI.create(BASE + "produits-indisponibles");
     public static final URI CLE_IDEMPOTENCE_REUTILISEE = URI.create(BASE + "cle-idempotence-reutilisee");
+    public static final URI CATALOGUE_INDISPONIBLE = URI.create(BASE + "catalogue-indisponible");
     public static final URI ERREUR_INTERNE = URI.create(BASE + "erreur-interne");
 
     private TypesProbleme() {

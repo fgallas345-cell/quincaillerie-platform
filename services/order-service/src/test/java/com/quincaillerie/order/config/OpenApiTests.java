@@ -1,5 +1,6 @@
 package com.quincaillerie.order.config;
 
+import com.quincaillerie.order.CatalogueDeTestConfiguration;
 import com.quincaillerie.order.TestcontainersConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** La documentation OpenAPI est publiée et décrit bien l'API des commandes. */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, CatalogueDeTestConfiguration.class})
 class OpenApiTests {
 
     @Autowired

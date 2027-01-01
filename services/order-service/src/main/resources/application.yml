@@ -46,6 +46,13 @@ springdoc:
   # Seules nos routes métier sont documentées, pas l'actuator.
   paths-to-match: /api/**
 
+catalogue:
+  # Adresse de catalog-service. Dans Docker Compose : http://catalog-service:8082.
+  url: ${CATALOG_URL:http://localhost:8082}
+  # Cahier des charges : timeout de 2 s sur l'appel REST.
+  delai-connexion: 1s
+  delai-reponse: 2s
+
 server:
   # Ports de la plateforme : gateway 8080, order 8081, catalog 8082,
   # inventory 8083, payment 8084.

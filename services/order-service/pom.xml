@@ -23,6 +23,7 @@
         <!-- Versions des dépendances que le parent Spring Boot ne gère pas. -->
         <springdoc.version>3.2.1</springdoc.version>
         <jacoco.version>0.8.16</jacoco.version>
+        <wiremock.version>3.13.3</wiremock.version>
         <!-- Vide par défaut ; JaCoCo (couverture de tests) y ajoute son agent. -->
         <argLine/>
     </properties>
@@ -32,6 +33,12 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <!-- Client HTTP (RestClient) pour appeler catalog-service. Depuis Spring Boot 4, il a
+             son propre starter : le starter web ne le fournit plus. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-restclient</artifactId>
         </dependency>
         <!-- Validation des données reçues (@NotNull, @Size...) -->
         <dependency>
@@ -112,6 +119,15 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- WireMock : un vrai serveur HTTP programmé par les tests, pour simuler catalog-service
+             (réponse normale, lenteur, erreur 503, connexion refusée). Version « standalone » :
+             ses dépendances (Jetty...) sont intégrées et ne se mélangent pas aux nôtres. -->
+        <dependency>
+            <groupId>org.wiremock</groupId>
+            <artifactId>wiremock-standalone</artifactId>
+            <version>${wiremock.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

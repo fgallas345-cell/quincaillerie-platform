@@ -6,6 +6,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 
 import com.jayway.jsonpath.JsonPath;
+import com.quincaillerie.order.CatalogueDeTestConfiguration;
 import com.quincaillerie.order.TestcontainersConfiguration;
 import com.quincaillerie.order.catalogue.CatalogueEnMemoire;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, CatalogueDeTestConfiguration.class})
 class CommandeApiTests {
 
     private static final String URL = "/api/v1/commandes";

@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * {@code @Transactional} annule chaque test à la fin : la base reste vide entre deux tests.
  */
 @SpringBootTest
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, CatalogueDeTestConfiguration.class})
 @Transactional
 class SchemaBaseDeDonneesTests {
 

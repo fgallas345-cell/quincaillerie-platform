@@ -7,15 +7,14 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import org.springframework.stereotype.Component;
-
 /**
- * Catalogue provisoire, en mémoire, avec des produits fictifs.
+ * Doublure de test du catalogue : des produits fictifs en mémoire.
  *
- * <p>PROVISOIRE : existe seulement parce que catalog-service arrive au lot 2.
- * Au lot 3, cette classe est supprimée et remplacée par un client HTTP.
+ * <p>Au lot 1, c'était le catalogue de l'application, en attendant catalog-service. Depuis le
+ * lot 3, l'application appelle le vrai catalogue ({@link CatalogueHttp}) ; cette classe ne vit
+ * plus que dans les tests de la commande, pour les rendre indépendants d'un autre service.
+ * Le client HTTP a ses propres tests, contre un faux serveur (WireMock).
  */
-@Component
 public class CatalogueEnMemoire implements Catalogue {
 
     // Identifiants fixes, pour pouvoir les utiliser dans les tests et à la main.
