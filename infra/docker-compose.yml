@@ -7,6 +7,7 @@
 # (risque « machine trop lente » du cahier des charges) :
 #   --profile order      : order-service et sa base
 #   --profile catalog    : catalog-service et sa base
+#   --profile messagerie : RabbitMQ
 #   --profile plateforme : tout
 
 name: quincaillerie
@@ -129,6 +130,62 @@ services:
           memory: 256m
     restart: unless-stopped
 
+  rabbitmq:
+    # Courtier de messages : les événements entre services passent par l'exchange
+    # « commerce.events » (cahier des charges). « management » : interface web d'administration.
+    image: rabbitmq:4.4.2-management-alpine
+    profiles: [messagerie, plateforme]
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?RABBITMQ_USER manquant dans .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD manquant dans .env}
+    ports:
+      # 5672 : le protocole AMQP, utilisé par les services.
+      - "${RABBITMQ_PORT:-5672}:5672"
+      # 15672 : l'interface d'administration, http://localhost:15672
+      - "${RABBITMQ_PORT_ADMIN:-15672}:15672"
+    volumes:
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/90-quincaillerie.conf:ro
+      # Messages et files conservés entre deux redémarrages (R-06 : RabbitMQ arrêté).
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      # « healthy » quand le nœud répond ET que ses ports d'écoute sont ouverts.
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  rabbitmq-topologie:
+    # Conteneur à usage unique : envoie la topologie (infra/rabbitmq/definitions.json) à
+    # RabbitMQ par son API d'administration, puis s'arrête. Rejouable : l'import ne
+    # recrée pas ce qui existe déjà. Les services qui utilisent RabbitMQ attendront qu'il
+    # ait RÉUSSI (condition: service_completed_successfully).
+    image: curlimages/curl:8.24.0
+    profiles: [messagerie, plateforme]
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_USER: ${RABBITMQ_USER:?RABBITMQ_USER manquant dans .env}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD manquant dans .env}
+    volumes:
+      - ./rabbitmq/definitions.json:/definitions.json:ro
+    # --fail : code de sortie non nul si l'API répond une erreur (401, 400...).
+    # $$ : un $ littéral, lu par le shell du conteneur et non par Compose.
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        curl --silent --show-error --fail
+        -u "$$RABBITMQ_USER:$$RABBITMQ_PASSWORD"
+        -H "Content-Type: application/json"
+        -X POST --data @/definitions.json
+        http://rabbitmq:15672/api/definitions
+        && echo "Topologie RabbitMQ importée"
+    restart: "no"
+
 volumes:
   order-db-data:
   catalog-db-data:
+  rabbitmq-data:

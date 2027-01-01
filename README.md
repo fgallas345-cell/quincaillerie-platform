@@ -115,6 +115,18 @@ qu'order-service.
 Vérifications (les mêmes qu'en CI) : `npm run lint`, `npm run format:check`,
 `npm run typecheck`, `npm test`, `npm run test:e2e` (Docker requis), `npm run build`.
 
+### RabbitMQ (messagerie entre services)
+
+```powershell
+docker compose --env-file .env -f infra/docker-compose.yml --profile messagerie up -d
+```
+
+Interface d'administration : http://localhost:15672 (identifiants `RABBITMQ_USER` et
+`RABBITMQ_PASSWORD` de `.env`). La topologie (exchange `commerce.events`, une file par
+service, files mortes) est dans `infra/rabbitmq/definitions.json`, importée au démarrage par
+le conteneur `rabbitmq-topologie`. Les contrats des événements sont dans `contracts/`
+(`npm test` pour les vérifier).
+
 ### Toute la plateforme et la recette R-08
 
 ```powershell
