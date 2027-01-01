@@ -1,4 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
+import { ApiExcludeController } from '@nestjs/swagger';
 import {
   HealthCheck,
   HealthCheckService,
@@ -16,6 +17,9 @@ import {
  *               service en boucle.
  * - readiness : « peut-il recevoir du trafic ? » Non si la base ne répond pas.
  */
+// Hors de la documentation OpenAPI, comme l'actuator dans order-service : ce n'est
+// pas une route métier.
+@ApiExcludeController()
 @Controller('actuator/health')
 export class SanteController {
   constructor(

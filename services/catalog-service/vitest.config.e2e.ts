@@ -11,5 +11,8 @@ export default defineConfig({
     // Le premier lancement télécharge l'image PostgreSQL : on laisse le temps.
     hookTimeout: 120_000,
     testTimeout: 30_000,
+    // Logs coupés pendant les tests (sinon des centaines de lignes JSON). Les tests qui
+    // vérifient les logs les écrivent dans un flux en mémoire.
+    env: { LOG_LEVEL: 'silent' },
   },
 });

@@ -1,13 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
+import { ErreurMetier } from '../erreurs/erreur-metier.js';
 import { Categorie } from './categorie.entity.js';
 import {
   CreerProduitDto,
@@ -110,9 +105,7 @@ export class ProduitsService {
       });
     } catch (erreur) {
       if (violeUnicite(erreur, 'uk_produit_reference')) {
-        throw new ConflictException(
-          `La référence ${demande.reference} existe déjà.`,
-        );
+        throw ErreurMetier.referenceDejaUtilisee(demande.reference);
       }
       throw erreur;
     }
@@ -135,7 +128,7 @@ export class ProduitsService {
       Object.entries(tous).filter(([, valeur]) => valeur !== undefined),
     );
     if (Object.keys(champs).length === 0 && codeCategorie === undefined) {
-      throw new BadRequestException(
+      throw ErreurMetier.donneesInvalides(
         'Aucun champ à modifier : envoyer au moins nom, description, prix, categorie ou actif.',
       );
     }
@@ -157,9 +150,7 @@ export class ProduitsService {
 
     if (resultat.affected === 0) {
       const actuel = await this.chargerOuEchouer(id);
-      throw new ConflictException(
-        `Le produit a été modifié entre-temps (version ${actuel.version}, reçue ${version}). Relire le produit puis recommencer.`,
-      );
+      throw ErreurMetier.versionPerimee(actuel.version, version);
     }
     this.journal.log(`Produit modifié : ${id}`);
     return this.trouver(id);
@@ -171,7 +162,7 @@ export class ProduitsService {
       relations: { categorie: true },
     });
     if (produit === null) {
-      throw new NotFoundException(`Aucun produit ${id}.`);
+      throw ErreurMetier.produitIntrouvable(id);
     }
     return produit;
   }
@@ -180,7 +171,7 @@ export class ProduitsService {
   private async categorieOuEchouer(code: string): Promise<Categorie> {
     const categorie = await this.categories.findOneBy({ code });
     if (categorie === null) {
-      throw new BadRequestException(`Catégorie inconnue : ${code}.`);
+      throw ErreurMetier.categorieInconnue(code);
     }
     return categorie;
   }

@@ -132,7 +132,7 @@ describe('API du catalogue (e2e)', () => {
           categorie: 'inexistante',
         })
         .expect(400);
-      expect(reponse.body.message).toContain('inexistante');
+      expect(reponse.body.detail).toContain('inexistante');
     });
 
     it.each([
@@ -366,7 +366,7 @@ describe('API du catalogue (e2e)', () => {
         .send({ version: 1, prix: 9_999 })
         .expect(409);
 
-      expect(reponse.body.message).toContain('version 2');
+      expect(reponse.body.detail).toContain('version 2');
       const relu = await http().get(`/api/v1/produits/${produit.id}`);
       expect(relu.body.prix).toBe(5_000);
     });

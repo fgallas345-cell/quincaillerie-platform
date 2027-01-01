@@ -95,6 +95,11 @@ Routes (préfixe `/api/v1`) :
 
 En attendant Keycloak (lot 5), le gérant se déclare par l'en-tête provisoire `X-Role: GERANT`.
 
+Documentation de l'API : http://localhost:8082/swagger-ui (JSON : http://localhost:8082/v3/api-docs).
+Logs en JSON ECS par défaut ; en texte lisible : `$env:LOG_FORMAT = "texte"; npm run start:dev`.
+Erreurs au format Problem Details, avec les mêmes `type` et le même `X-Correlation-Id`
+qu'order-service.
+
 Vérifications (les mêmes qu'en CI) : `npm run lint`, `npm run format:check`,
 `npm run typecheck`, `npm test`, `npm run test:e2e` (Docker requis), `npm run build`.
 

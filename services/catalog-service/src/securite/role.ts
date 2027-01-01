@@ -1,15 +1,14 @@
 import {
   CanActivate,
   ExecutionContext,
-  ForbiddenException,
   Injectable,
   SetMetadata,
-  UnauthorizedException,
   UseGuards,
   applyDecorators,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
+import { ErreurMetier } from '../erreurs/erreur-metier.js';
 
 /** Les trois rôles du cahier des charges, tels qu'ils seront définis dans Keycloak. */
 export type Role = 'CLIENT' | 'GERANT' | 'LIVREUR';
@@ -52,12 +51,12 @@ export class GardeRole implements CanActivate {
     const requete = contexte.switchToHttp().getRequest<Request>();
     const recu = requete.header(EN_TETE_ROLE);
     if (recu === undefined || !ROLES.includes(recu as Role)) {
-      throw new UnauthorizedException(
+      throw ErreurMetier.nonAuthentifie(
         "L'en-tête X-Role est obligatoire (CLIENT, GERANT ou LIVREUR).",
       );
     }
     if (recu !== requis) {
-      throw new ForbiddenException(`Réservé au rôle ${requis}.`);
+      throw ErreurMetier.accesRefuse(`Réservé au rôle ${requis}.`);
     }
     return true;
   }

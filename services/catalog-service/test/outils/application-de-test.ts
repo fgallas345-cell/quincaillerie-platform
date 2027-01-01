@@ -1,15 +1,24 @@
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import type { DestinationStream } from 'pino';
 import { App } from 'supertest/types.js';
 import { inject } from 'vitest';
-import { AppModule } from '../../src/app.module.js';
+import { modulesApplication } from '../../src/app.module.js';
 import { configurerApplication } from '../../src/app.setup.js';
+import { JournalisationModule } from '../../src/observabilite/journalisation.module.js';
 
 /**
- * Crée l'application complète, connectée au PostgreSQL de test, configurée exactement
- * comme au démarrage réel (configurerApplication).
+ * Crée l'application complète, connectée au PostgreSQL de test, avec les mêmes modules et
+ * la même configuration qu'au démarrage réel (modulesApplication, configurerApplication).
+ *
+ * @param journal flux où écrire les logs, pour les tests qui les lisent ; sinon, les logs
+ *                sont coupés (LOG_LEVEL=silent dans vitest.config.e2e.ts)
+ * @param controleursEnPlus contrôleurs propres à un test (par exemple une route qui plante)
  */
-export async function creerApplicationDeTest(): Promise<INestApplication<App>> {
+export async function creerApplicationDeTest(
+  journal?: DestinationStream,
+  controleursEnPlus: Type[] = [],
+): Promise<INestApplication<App>> {
   const base = inject('baseDeTest');
   process.env.CATALOG_DB_HOST = base.hote;
   process.env.CATALOG_DB_PORT = String(base.port);
@@ -17,10 +26,17 @@ export async function creerApplicationDeTest(): Promise<INestApplication<App>> {
   process.env.CATALOG_DB_USER = base.utilisateur;
   process.env.CATALOG_DB_PASSWORD = base.motDePasse;
 
+  const journalisation =
+    journal === undefined
+      ? JournalisationModule.forRoot()
+      : JournalisationModule.pourTests(journal);
   const module = await Test.createTestingModule({
-    imports: [AppModule],
+    imports: modulesApplication(journalisation),
+    controllers: controleursEnPlus,
   }).compile();
-  const app = module.createNestApplication<INestApplication<App>>();
+  const app = module.createNestApplication<INestApplication<App>>({
+    bufferLogs: true,
+  });
   configurerApplication(app);
   await app.init();
   return app;
