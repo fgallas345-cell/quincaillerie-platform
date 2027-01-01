@@ -35,6 +35,9 @@ spring:
         prefetch: 10
         # Un message en échec est remis dans la file (puis file morte après 4 livraisons).
         default-requeue-rejected: true
+        # File absente (topologie pas encore importée, RabbitMQ réinitialisé) : le service
+        # démarre quand même et réessaie d'écouter toutes les 5 s, au lieu de s'arrêter.
+        missing-queues-fatal: false
 
 outbox:
   intervalle: 500ms

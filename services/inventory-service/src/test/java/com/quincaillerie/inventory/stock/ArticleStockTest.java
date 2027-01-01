@@ -54,4 +54,37 @@ class ArticleStockTest {
         assertThatThrownBy(() -> new ArticleStock(UUID.randomUUID(), -1, MAINTENANT))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void sortirBaisseLePhysiqueEtLeReserveSansToucherAuDisponible() {
+        ArticleStock article = new ArticleStock(UUID.randomUUID(), 10, Instant.EPOCH);
+        article.reserver(3, Instant.EPOCH);
+
+        article.sortir(3, Instant.EPOCH);
+
+        assertThat(article.getQuantitePhysique()).isEqualTo(7);
+        assertThat(article.getQuantiteReservee()).isZero();
+        assertThat(article.disponible()).isEqualTo(7);
+    }
+
+    @Test
+    void libererRendLeReserveDisponible() {
+        ArticleStock article = new ArticleStock(UUID.randomUUID(), 10, Instant.EPOCH);
+        article.reserver(3, Instant.EPOCH);
+
+        article.liberer(3, Instant.EPOCH);
+
+        assertThat(article.getQuantitePhysique()).isEqualTo(10);
+        assertThat(article.disponible()).isEqualTo(10);
+    }
+
+    @Test
+    void onNeSortNiNeLibereJamaisPlusQueLeReserve() {
+        ArticleStock article = new ArticleStock(UUID.randomUUID(), 10, Instant.EPOCH);
+        article.reserver(2, Instant.EPOCH);
+
+        assertThatThrownBy(() -> article.sortir(3, Instant.EPOCH)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> article.liberer(0, Instant.EPOCH)).isInstanceOf(IllegalStateException.class);
+        assertThat(article.getQuantiteReservee()).isEqualTo(2);
+    }
 }

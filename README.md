@@ -132,7 +132,12 @@ le conteneur `rabbitmq-topologie`. Les contrats des événements sont dans `cont
 
 inventory-service n'a pas d'API publique pour l'instant : il écoute `commande.creee` dans
 la file `inventory-service.evenements`, réserve tout le stock de la commande ou rien, et
-répond `stock.reserve` ou `stock.refuse` (via son outbox). Un message rejoué n'est traité
+répond `stock.reserve` ou `stock.refuse` (via son outbox). Ensuite, `commande.confirmee` fait
+sortir le stock réservé du magasin et `commande.annulee` le libère.
+
+order-service orchestre la saga (ADR-0008) : il écoute `order-service.evenements` et fait
+avancer la commande (EN_ATTENTE → STOCK_RESERVE → CONFIRMEE, ou ANNULEE), en publiant à chaque
+fois la demande suivante. Un message rejoué n'est traité
 qu'une fois (table `evenement_traite`) ; un message illisible part dans la file morte.
 
 Stock de démonstration (après un premier démarrage, pour que les tables existent) :

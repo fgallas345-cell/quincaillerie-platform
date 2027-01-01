@@ -61,6 +61,25 @@ public class Reservation {
         this.lignes.addAll(lignes);
     }
 
+    /** La commande est payée : la réservation est consommée. */
+    void confirmer(Instant maintenant) {
+        terminer(Statut.CONFIRMEE, maintenant);
+    }
+
+    /** La commande est annulée : la réservation est rendue. */
+    void liberer(Instant maintenant) {
+        terminer(Statut.LIBEREE, maintenant);
+    }
+
+    /** Une réservation ne se termine qu'une fois, et seulement depuis ACTIVE. */
+    private void terminer(Statut fin, Instant maintenant) {
+        if (statut != Statut.ACTIVE) {
+            throw new IllegalStateException("Réservation " + id + " déjà " + statut);
+        }
+        statut = fin;
+        modifieLe = maintenant;
+    }
+
     public UUID getId() {
         return id;
     }

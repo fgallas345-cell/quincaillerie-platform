@@ -67,6 +67,31 @@ public class ArticleStock {
         modifieLe = maintenant;
     }
 
+    /**
+     * La commande est payée : les articles réservés quittent le magasin. Le physique et le
+     * réservé baissent ensemble : le disponible ne change pas (il avait baissé à la réservation).
+     */
+    void sortir(int quantite, Instant maintenant) {
+        verifierReserve(quantite);
+        quantitePhysique -= quantite;
+        quantiteReservee -= quantite;
+        modifieLe = maintenant;
+    }
+
+    /** La commande est annulée : les articles réservés redeviennent disponibles. */
+    void liberer(int quantite, Instant maintenant) {
+        verifierReserve(quantite);
+        quantiteReservee -= quantite;
+        modifieLe = maintenant;
+    }
+
+    private void verifierReserve(int quantite) {
+        if (quantite <= 0 || quantite > quantiteReservee) {
+            throw new IllegalStateException("Quantité réservée insuffisante : " + quantite + " demandés, "
+                    + quantiteReservee + " réservés pour " + produitId);
+        }
+    }
+
     public UUID getProduitId() {
         return produitId;
     }

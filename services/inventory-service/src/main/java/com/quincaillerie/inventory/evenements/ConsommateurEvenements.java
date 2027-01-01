@@ -3,6 +3,8 @@ package com.quincaillerie.inventory.evenements;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
+import com.quincaillerie.inventory.stock.Evenements.CommandeAnnulee;
+import com.quincaillerie.inventory.stock.Evenements.CommandeConfirmee;
 import com.quincaillerie.inventory.stock.Evenements.CommandeCreee;
 import com.quincaillerie.inventory.stock.ServiceReservation;
 import org.slf4j.Logger;
@@ -50,7 +52,9 @@ public class ConsommateurEvenements {
             LOG.atDebug().addKeyValue("type", type).addKeyValue("eventId", eventId).log("Événement reçu");
             switch (type) {
                 case CommandeCreee.TYPE -> reservation.traiterCommandeCreee(eventId, commandeCreee(enveloppe));
-                // commande.confirmee et commande.annulee : étapes 4.4 et 4.5 ; produit.cree : 4.6.
+                case CommandeConfirmee.TYPE -> reservation.traiterCommandeConfirmee(eventId, commandeConfirmee(enveloppe));
+                case CommandeAnnulee.TYPE -> reservation.traiterCommandeAnnulee(eventId, commandeAnnulee(enveloppe));
+                // produit.cree : étape 4.6.
                 default -> throw new AmqpRejectAndDontRequeueException("Type d'événement non géré : " + type);
             }
         } catch (IllegalArgumentException | JacksonException e) {
@@ -68,6 +72,22 @@ public class ConsommateurEvenements {
             LOG.atError().log("Message illisible (pas du JSON) : envoyé dans la file morte", e);
             throw new AmqpRejectAndDontRequeueException("Message illisible", e);
         }
+    }
+
+    private CommandeConfirmee commandeConfirmee(JsonNode enveloppe) {
+        CommandeConfirmee commande = json.treeToValue(enveloppe.path("data"), CommandeConfirmee.class);
+        if (commande.commandeId() == null) {
+            throw new IllegalArgumentException("commande.confirmee incomplet : " + enveloppe.path("data"));
+        }
+        return commande;
+    }
+
+    private CommandeAnnulee commandeAnnulee(JsonNode enveloppe) {
+        CommandeAnnulee commande = json.treeToValue(enveloppe.path("data"), CommandeAnnulee.class);
+        if (commande.commandeId() == null || commande.motif() == null || commande.motif().isBlank()) {
+            throw new IllegalArgumentException("commande.annulee incomplet : " + enveloppe.path("data"));
+        }
+        return commande;
     }
 
     private CommandeCreee commandeCreee(JsonNode enveloppe) {

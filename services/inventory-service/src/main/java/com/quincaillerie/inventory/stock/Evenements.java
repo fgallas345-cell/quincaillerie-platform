@@ -22,6 +22,18 @@ public final class Evenements {
         }
     }
 
+    /** Reçu d'order-service : la commande est payée, le stock réservé sort pour de bon. */
+    public record CommandeConfirmee(UUID commandeId) {
+
+        public static final String TYPE = "commande.confirmee";
+    }
+
+    /** Reçu d'order-service : la commande est annulée, le stock réservé est libéré. */
+    public record CommandeAnnulee(UUID commandeId, String motif) {
+
+        public static final String TYPE = "commande.annulee";
+    }
+
     /** Publié : tout le stock est réservé. */
     public record StockReserve(UUID commandeId, UUID reservationId) {
 

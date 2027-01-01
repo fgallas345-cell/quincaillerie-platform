@@ -10,6 +10,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.quincaillerie.inventory.evenements.Outbox;
+import com.quincaillerie.inventory.stock.Evenements.CommandeAnnulee;
+import com.quincaillerie.inventory.stock.Evenements.CommandeConfirmee;
 import com.quincaillerie.inventory.stock.Evenements.CommandeCreee;
 import com.quincaillerie.inventory.stock.Evenements.StockRefuse;
 import com.quincaillerie.inventory.stock.Evenements.StockReserve;
@@ -22,7 +24,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Réserve le stock d'une commande, tout ou rien (EF-05), et répond par stock.reserve ou
- * stock.refuse.
+ * stock.refuse. Puis, selon la suite de la saga, fait sortir ce stock du magasin (commande.confirmee)
+ * ou le libère (commande.annulee).
  *
  * <p>Tout se passe dans UNE transaction : marquer l'événement traité (idempotence), réserver ou
  * refuser, écrire la réponse dans l'outbox. Soit tout est enregistré, soit rien.
@@ -57,18 +60,87 @@ public class ServiceReservation {
     }
 
     public void traiterCommandeCreee(UUID eventId, CommandeCreee commande) {
+        avecNouvelsEssais(commande.commandeId(), () -> reserverOuRefuser(eventId, commande));
+    }
+
+    /** La commande est payée : le stock réservé sort du magasin (R-01 : une seule fois). */
+    public void traiterCommandeConfirmee(UUID eventId, CommandeConfirmee commande) {
+        avecNouvelsEssais(commande.commandeId(),
+                () -> terminer(eventId, CommandeConfirmee.TYPE, commande.commandeId(), true));
+    }
+
+    /** La commande est annulée : le stock réservé redevient disponible (R-02). */
+    public void traiterCommandeAnnulee(UUID eventId, CommandeAnnulee commande) {
+        avecNouvelsEssais(commande.commandeId(),
+                () -> terminer(eventId, CommandeAnnulee.TYPE, commande.commandeId(), false));
+    }
+
+    /**
+     * Exécute le traitement dans une transaction ; en cas de conflit de verrou optimiste (un autre
+     * message a modifié le même article), tout est rejoué avec le stock relu.
+     */
+    private void avecNouvelsEssais(UUID commandeId, Runnable traitement) {
         for (int essai = 1; ; essai++) {
             try {
-                transaction.executeWithoutResult(statut -> reserverOuRefuser(eventId, commande));
+                transaction.executeWithoutResult(statut -> traitement.run());
                 return;
             } catch (ObjectOptimisticLockingFailureException e) {
                 if (essai >= ESSAIS_MAX) {
                     throw e;
                 }
-                LOG.atInfo().addKeyValue("commandeId", commande.commandeId()).addKeyValue("essai", essai)
+                LOG.atInfo().addKeyValue("commandeId", commandeId).addKeyValue("essai", essai)
                         .log("Conflit sur le stock (verrou optimiste) : nouvel essai avec le stock relu");
             }
         }
+    }
+
+    /** Confirme (sortie du stock) ou libère la réservation ACTIVE de la commande. */
+    private void terminer(UUID eventId, String type, UUID commandeId, boolean confirmer) {
+        if (!registre.marquerTraite(eventId, type)) {
+            LOG.atInfo().addKeyValue("eventId", eventId).log("Événement déjà traité : ignoré (idempotence)");
+            return;
+        }
+        var trouvee = reservations.findByCommandeId(commandeId);
+        if (trouvee.isEmpty()) {
+            // Rien n'a été réservé (stock refusé) : rien à rendre. L'annulation qui arrive AVANT
+            // commande.creee (messages dans le désordre) sera retenue à l'étape 4.5.
+            LOG.atInfo().addKeyValue("commandeId", commandeId).addKeyValue("type", type)
+                    .log("Aucune réservation pour cette commande : rien à faire");
+            return;
+        }
+        Reservation reservation = trouvee.get();
+        if (reservation.getStatut() != Reservation.Statut.ACTIVE) {
+            // Déjà confirmée ou libérée (même fait, autre eventId). Le retour en stock d'une
+            // commande confirmée puis annulée (échec de livraison, EF-13) viendra avec les
+            // mouvements de stock.
+            LOG.atWarn().addKeyValue("commandeId", commandeId).addKeyValue("type", type)
+                    .addKeyValue("statutReservation", reservation.getStatut())
+                    .log("Réservation déjà terminée : événement ignoré");
+            return;
+        }
+
+        Instant maintenant = horloge.instant();
+        Map<UUID, ArticleStock> stock = articles.findAllById(reservation.getLignes().stream()
+                        .map(Reservation.Ligne::produitId).toList()).stream()
+                .collect(Collectors.toMap(ArticleStock::getProduitId, Function.identity()));
+        for (Reservation.Ligne ligne : reservation.getLignes()) {
+            ArticleStock article = stock.get(ligne.produitId());
+            if (article == null) {
+                throw new IllegalStateException("Article réservé introuvable : " + ligne.produitId());
+            }
+            if (confirmer) {
+                article.sortir(ligne.quantite(), maintenant);
+            } else {
+                article.liberer(ligne.quantite(), maintenant);
+            }
+        }
+        if (confirmer) {
+            reservation.confirmer(maintenant);
+        } else {
+            reservation.liberer(maintenant);
+        }
+        LOG.atInfo().addKeyValue("commandeId", commandeId).addKeyValue("reservationId", reservation.getId())
+                .log(confirmer ? "Commande confirmée : stock sorti" : "Commande annulée : stock libéré");
     }
 
     private void reserverOuRefuser(UUID eventId, CommandeCreee commande) {

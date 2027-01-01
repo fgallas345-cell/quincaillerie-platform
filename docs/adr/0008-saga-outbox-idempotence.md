@@ -25,6 +25,15 @@ commande, et il refuse toute transition absente du cycle de vie. Il réagit à c
 | `paiement.reussi` | CONFIRMEE | `commande.confirmee` |
 | `paiement.echoue` | ANNULEE | `commande.annulee` (libère le stock) |
 | `paiement.reussi` sur une commande ANNULEE | reste ANNULEE | `remboursement.demande` (R-04) |
+| `stock.reserve` sur une commande ANNULEE | reste ANNULEE | `commande.annulee` (libère une réservation arrivée trop tard) |
+| `paiement.reussi` d'un **autre** paiement sur une commande payée | inchangé | `remboursement.demande` (le second paiement est rendu) |
+
+Toute autre réponse, dans un statut où elle n'a plus de sens (doublon avec un autre eventId,
+réponse tardive), est ignorée et journalisée. Une réponse impossible (`paiement.reussi` sur une
+commande EN_ATTENTE, commande inconnue) part dans la file morte, pour qu'un humain l'examine.
+
+inventory-service termine la réservation : `commande.confirmee` fait sortir le stock (physique et
+réservé baissent ensemble, R-01 : une seule fois), `commande.annulee` le libère (R-02).
 
 **Outbox.** Un service n'envoie jamais un message directement à RabbitMQ pendant qu'il écrit en
 base. Il écrit le message dans une table `outbox`, **dans la même transaction** que la donnée.

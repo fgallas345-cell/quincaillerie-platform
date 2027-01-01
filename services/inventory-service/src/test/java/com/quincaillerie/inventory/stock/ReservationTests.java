@@ -166,7 +166,122 @@ class ReservationTests {
         assertThat(messagesDansLaFileMorte()).isEqualTo(avant + 1);
     }
 
+    @Test
+    void r01CommandeConfirmeeLeStockDiminueUneSeuleFois() {
+        UUID marteau = creerStock(10);
+        UUID commande = reserverPour(marteau, 3);
+        UUID eventId = UUID.randomUUID();
+
+        // Le même commande.confirmee livré deux fois, puis un doublon avec un autre eventId.
+        publierFin(eventId, "commande.confirmee", commande);
+        publierFin(eventId, "commande.confirmee", commande);
+        UUID autre = UUID.randomUUID();
+        publierFin(autre, "commande.confirmee", commande);
+
+        attendreTraite(autre);
+        assertThat(physique(marteau)).isEqualTo(7);
+        assertThat(reserve(marteau)).isZero();
+        assertThat(statutReservation(commande)).isEqualTo("CONFIRMEE");
+    }
+
+    @Test
+    void r02CommandeAnnuleeToutLeStockEstLibere() {
+        UUID marteau = creerStock(10);
+        UUID ciment = creerStock(5);
+        UUID commande = UUID.randomUUID();
+        publier(UUID.randomUUID(), commande, Map.of(marteau, 3, ciment, 5));
+        assertThat(attendreReponse(commande)).contains("stock.reserve");
+        UUID eventId = UUID.randomUUID();
+
+        publierFin(eventId, "commande.annulee", commande);
+
+        attendreTraite(eventId);
+        assertThat(reserve(marteau)).isZero();
+        assertThat(reserve(ciment)).isZero();
+        assertThat(physique(marteau)).isEqualTo(10);
+        assertThat(physique(ciment)).isEqualTo(5);
+        assertThat(statutReservation(commande)).isEqualTo("LIBEREE");
+    }
+
+    @Test
+    void uneReservationLibereeNePeutPlusEtreConfirmee() {
+        UUID marteau = creerStock(10);
+        UUID commande = reserverPour(marteau, 3);
+        UUID annulation = UUID.randomUUID();
+        publierFin(annulation, "commande.annulee", commande);
+        attendreTraite(annulation);
+
+        UUID confirmation = UUID.randomUUID();
+        publierFin(confirmation, "commande.confirmee", commande);
+
+        attendreTraite(confirmation);
+        assertThat(physique(marteau)).isEqualTo(10);
+        assertThat(statutReservation(commande)).isEqualTo("LIBEREE");
+    }
+
+    @Test
+    void uneAnnulationSansReservationNeFaitRienEtNeVaPasEnFileMorte() {
+        long avant = messagesDansLaFileMorte();
+        UUID eventId = UUID.randomUUID();
+
+        // Cas normal : stock refusé, donc rien de réservé, puis commande annulée.
+        publierFin(eventId, "commande.annulee", UUID.randomUUID());
+
+        attendreTraite(eventId);
+        assertThat(messagesDansLaFileMorte()).isEqualTo(avant);
+    }
+
     // ---------- Outils ----------
+
+    private UUID reserverPour(UUID produit, int quantite) {
+        UUID commande = UUID.randomUUID();
+        publier(UUID.randomUUID(), commande, Map.of(produit, quantite));
+        assertThat(attendreReponse(commande)).contains("stock.reserve");
+        assertThat(reserve(produit)).isEqualTo(quantite);
+        return commande;
+    }
+
+    /** Publie commande.confirmee ou commande.annulee, vérifié contre son contrat. */
+    private void publierFin(UUID eventId, String type, UUID commande) {
+        var data = type.equals("commande.annulee")
+                ? Map.of("commandeId", commande.toString(), "motif", "Paiement refusé : test")
+                : Map.of("commandeId", commande.toString());
+        String texte = json.writeValueAsString(Map.of(
+                "eventId", eventId.toString(),
+                "type", type,
+                "version", 1,
+                "occurredAt", "2027-01-15T10:33:00Z",
+                "correlationId", "suivi-" + commande,
+                "data", data));
+        assertThat(ContratsEvenements.violations(type, texte)).isEmpty();
+        rabbit.send("commerce.events", type, message(texte));
+    }
+
+    private void attendreTraite(UUID eventId) {
+        long limite = System.nanoTime() + ATTENTE_MAX.toNanos();
+        while (System.nanoTime() < limite) {
+            if (jdbc.queryForObject("SELECT count(*) FROM evenement_traite WHERE event_id = ?",
+                    Long.class, eventId) == 1L) {
+                return;
+            }
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
+        }
+        throw new AssertionError("Événement " + eventId + " non traité en " + ATTENTE_MAX);
+    }
+
+    private int physique(UUID produit) {
+        return jdbc.queryForObject("SELECT quantite_physique FROM article_stock WHERE produit_id = ?",
+                Integer.class, produit);
+    }
+
+    private String statutReservation(UUID commande) {
+        return jdbc.queryForObject("SELECT statut FROM reservation WHERE commande_id = ?", String.class, commande);
+    }
 
     private UUID creerStock(int quantite) {
         UUID produit = UUID.randomUUID();
