@@ -1,0 +1,60 @@
+# ADR-0008 : Saga orchestrée par order-service, outbox et consommateurs idempotents
+
+- **Statut** : accepté
+- **Date** : 2027-01-01
+
+## Contexte
+
+Passer une commande touche trois services (commande, stock, paiement), chacun avec sa base
+(ADR-0003). Il n'y a donc pas de transaction commune : si le paiement échoue, il faut libérer le
+stock réservé. Les messages peuvent être perdus (RabbitMQ arrêté, R-06), livrés deux fois (R-05)
+ou dans le désordre. Le cahier des charges impose l'outbox, l'idempotence et le traitement de
+l'ordre non garanti.
+
+## Décision
+
+**Saga orchestrée par order-service.** order-service est le seul à changer le statut d'une
+commande, et il refuse toute transition absente du cycle de vie. Il réagit à chaque réponse
+(`stock.reserve`, `paiement.echoue`...) en publiant la demande suivante, ou l'action inverse :
+
+| order-service reçoit | Il passe la commande en | Il publie |
+|---|---|---|
+| (création) | EN_ATTENTE | `commande.creee` |
+| `stock.reserve` | STOCK_RESERVE | `paiement.demande` |
+| `stock.refuse` | ANNULEE | — |
+| `paiement.reussi` | CONFIRMEE | `commande.confirmee` |
+| `paiement.echoue` | ANNULEE | `commande.annulee` (libère le stock) |
+| `paiement.reussi` sur une commande ANNULEE | reste ANNULEE | `remboursement.demande` (R-04) |
+
+**Outbox.** Un service n'envoie jamais un message directement à RabbitMQ pendant qu'il écrit en
+base. Il écrit le message dans une table `outbox`, **dans la même transaction** que la donnée.
+Une tâche séparée publie ensuite les messages en attente, et les marque envoyés. Si RabbitMQ est
+arrêté, le message attend dans la table et part au redémarrage (R-06). Conséquence assumée : un
+message peut être publié **deux fois** (publié, puis panne avant d'être marqué envoyé).
+
+**Consommateurs idempotents.** Chaque consommateur enregistre l'`eventId` de chaque message
+traité (table `evenement_traite`), dans la même transaction que son effet. Un message déjà vu est
+ignoré (R-05). L'outbox (« au moins une fois ») et l'idempotence donnent ensemble l'effet
+« exactement une fois ».
+
+**Ordre non garanti.** Chaque consommateur se protège des messages qui arrivent dans le
+désordre. Exemple imposé : si `commande.annulee` arrive avant `commande.creee`,
+inventory-service retient l'annulation et ne réservera rien.
+
+## Conséquences
+
+- Les règles et les statuts sont à un seul endroit (order-service), donc plus faciles à déboguer.
+- Le correlationId de la commande voyage dans chaque message : une commande se suit dans les
+  logs des trois services.
+- Chaque service ajoute deux tables (`outbox`, `evenement_traite`) et une tâche de publication.
+- La cohérence est « à terme » : pendant quelques millisecondes, la commande est EN_ATTENTE alors
+  que le stock est déjà réservé.
+
+## Options écartées
+
+- **Chorégraphie** (chaque service réagit aux événements des autres, sans chef d'orchestre) :
+  pas de point central, mais les règles sont éparpillées et le cycle de vie difficile à suivre.
+- **Publier directement après le commit** : si RabbitMQ est arrêté à ce moment, le message est
+  perdu et la commande reste EN_ATTENTE pour toujours.
+- **Transaction distribuée (XA, deux phases)** : lourde, mal prise en charge par RabbitMQ, et elle
+  couplerait la disponibilité de tous les services.
