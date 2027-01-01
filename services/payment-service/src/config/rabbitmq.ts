@@ -14,6 +14,8 @@ export interface ConfigRabbitmq {
   readonly file: string;
   /** Messages confiés d'avance au service (prefetch), traités en parallèle. */
   readonly prefetch: number;
+  /** Nouvelles tentatives espacées avant la file morte (ADR-0010). */
+  readonly tentativesMax: number;
 }
 
 /**
@@ -37,5 +39,22 @@ export function lireConfigRabbitmq(env: NodeJS.ProcessEnv): ConfigRabbitmq {
     adresse: `${hote}:${port}`,
     file: env.PAYMENT_FILE_EVENEMENTS || 'payment-service.evenements',
     prefetch: 10,
+    tentativesMax: lireEntier(env, 'PAYMENT_TENTATIVES_MAX', 5),
   };
+}
+
+function lireEntier(
+  env: NodeJS.ProcessEnv,
+  nom: string,
+  defaut: number,
+): number {
+  const valeur = env[nom];
+  if (valeur === undefined || valeur === '') {
+    return defaut;
+  }
+  const entier = Number(valeur);
+  if (!Number.isInteger(entier) || entier < 0) {
+    throw new Error(`${nom} invalide : « ${valeur} » (entier positif attendu)`);
+  }
+  return entier;
 }

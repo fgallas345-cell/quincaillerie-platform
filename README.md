@@ -138,6 +138,12 @@ service, files mortes) est dans `infra/rabbitmq/definitions.json`, importée au 
 le conteneur `rabbitmq-topologie`. Les contrats des événements sont dans `contracts/`
 (`npm test` pour les vérifier).
 
+Chaque service a trois files : `<service>.evenements` (ce qu'il traite), `.attente` (un message
+en échec passager y attend 10 s avant un nouvel essai, 5 fois au plus, ADR-0010) et `.dlq` (file
+morte : message invalide ou échec persistant, à examiner). Après un changement de
+`definitions.json`, relancer l'import : `docker compose ... up rabbitmq-topologie` (il ne fait
+qu'ajouter ce qui manque).
+
 ### inventory-service (stock et réservations)
 
 inventory-service n'a pas d'API publique pour l'instant : il écoute `commande.creee` dans

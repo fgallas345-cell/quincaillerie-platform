@@ -94,6 +94,14 @@ export class RabbitmqDeTest {
 
   /** Attend un message de la file morte contenant ce texte. */
   async attendreFileMorte(texte: string, delaiMs = 10_000): Promise<string> {
+    return (await this.attendreMessageMort(texte, delaiMs)).contenu;
+  }
+
+  /** Idem, avec les en-têtes du message (compteur de tentatives). */
+  async attendreMessageMort(
+    texte: string,
+    delaiMs = 10_000,
+  ): Promise<{ contenu: string; entetes: Record<string, unknown> }> {
     const limite = Date.now() + delaiMs;
     while (Date.now() < limite) {
       const message = await this.canal.get(FILE_MORTE, { noAck: true });
@@ -101,7 +109,13 @@ export class RabbitmqDeTest {
         message !== false &&
         message.content.toString('utf8').includes(texte)
       ) {
-        return message.content.toString('utf8');
+        return {
+          contenu: message.content.toString('utf8'),
+          entetes: (message.properties.headers ?? {}) as Record<
+            string,
+            unknown
+          >,
+        };
       }
       if (message === false) {
         await pause(100);

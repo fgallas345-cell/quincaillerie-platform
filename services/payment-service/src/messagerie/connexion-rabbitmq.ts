@@ -10,6 +10,7 @@ import {
   type ChannelModel,
   type ConfirmChannel,
   type ConsumeMessage,
+  type Options,
   type RecoveringChannelModel,
 } from 'amqplib';
 import { lireConfigRabbitmq, type ConfigRabbitmq } from '../config/rabbitmq.js';
@@ -21,8 +22,8 @@ export type Decision =
   | 'ack'
   /** Jamais traitable : vers la file morte tout de suite. */
   | 'rejeter'
-  /** Échec passager : remis dans la file (file morte après 4 livraisons, ADR-0007). */
-  | 'relivrer';
+  /** Échec passager : nouvel essai espacé par la file « .attente » (ADR-0010). */
+  | 'reessayer';
 
 export type TraitementMessage = (message: ConsumeMessage) => Promise<Decision>;
 
@@ -36,6 +37,8 @@ export interface Publieur {
 }
 
 const DELAI_CONFIRMATION_MS = 5_000;
+/** En-tête du message : le nombre de tentatives déjà reportées (comme les services Java). */
+export const EN_TETE_TENTATIVE = 'tentative';
 
 /**
  * La connexion à RabbitMQ, avec la reprise automatique d'amqplib :
@@ -98,6 +101,20 @@ export class ConnexionRabbitmq
     corps: Buffer,
     proprietes: { messageId: string; correlationId: string },
   ): Promise<void> {
+    await this.publierConfirme(EXCHANGE, type, corps, {
+      messageId: proprietes.messageId,
+      correlationId: proprietes.correlationId,
+      type,
+    });
+  }
+
+  /** Publie et attend l'accusé de réception de RabbitMQ (5 s au plus). */
+  private async publierConfirme(
+    exchange: string,
+    cle: string,
+    corps: Buffer,
+    options: Options.Publish,
+  ): Promise<void> {
     const canal = this.publication;
     if (canal === undefined) {
       throw new Error(`RabbitMQ non connecté (${this.config.adresse})`);
@@ -108,17 +125,15 @@ export class ConnexionRabbitmq
         DELAI_CONFIRMATION_MS,
       );
       canal.publish(
-        EXCHANGE,
-        type,
+        exchange,
+        cle,
         corps,
         {
           // Persistant : RabbitMQ l'écrit sur disque, il survit à un redémarrage.
           persistent: true,
           contentType: 'application/json',
           contentEncoding: 'utf-8',
-          messageId: proprietes.messageId,
-          correlationId: proprietes.correlationId,
-          type,
+          ...options,
         },
         (erreur) => {
           clearTimeout(delai);
@@ -167,18 +182,21 @@ export class ConnexionRabbitmq
     try {
       decision =
         this.traitement === undefined
-          ? 'relivrer'
+          ? 'reessayer'
           : await this.traitement(message);
     } catch (erreur) {
       this.journal.error(erreur, 'Erreur imprévue pendant le traitement');
-      decision = 'relivrer';
+      decision = 'reessayer';
     }
+    const action =
+      decision === 'reessayer' ? await this.reporter(message) : decision;
     try {
-      if (decision === 'ack') {
+      if (action === 'ack') {
         canal.ack(message);
       } else {
-        // requeue=false : la file quorum l'envoie dans sa file morte (dead-letter).
-        canal.nack(message, false, decision === 'relivrer');
+        // requeue=false : la file quorum l'envoie dans sa file morte (dead-letter) ;
+        // requeue=true : remis tout de suite (filet de sécurité, x-delivery-limit 4).
+        canal.nack(message, false, action === 'relivrer');
       }
     } catch (erreur) {
       // Canal fermé entre-temps : RabbitMQ relivrera le message, l'idempotence l'absorbera.
@@ -186,6 +204,56 @@ export class ConnexionRabbitmq
         `Accusé impossible (${String(erreur)}) : message relivré plus tard`,
       );
     }
+  }
+
+  /**
+   * Nouvel essai espacé (ADR-0010) : copie dans « file.attente » avec une tentative de plus,
+   * que RabbitMQ renvoie dans la file après son délai (10 s). La copie est confirmée AVANT que
+   * l'original soit retiré : rien n'est perdu (un doublon éventuel est absorbé par l'idempotence).
+   *
+   * @returns ce qu'il faut faire de l'original : le retirer (copie faite), l'envoyer en file
+   *          morte (tentatives épuisées), ou le relivrer tout de suite (RabbitMQ injoignable)
+   */
+  private async reporter(
+    message: ConsumeMessage,
+  ): Promise<'ack' | 'rejeter' | 'relivrer'> {
+    const entetes = (message.properties.headers ?? {}) as Record<
+      string,
+      unknown
+    >;
+    const faites = Number(entetes[EN_TETE_TENTATIVE] ?? 0) || 0;
+    if (faites >= this.config.tentativesMax) {
+      this.journal.error(
+        `Échec après ${faites} tentatives : message envoyé dans la file morte`,
+      );
+      return 'rejeter';
+    }
+    const p = message.properties;
+    try {
+      // Exchange par défaut ('') : la clé de routage est le nom de la file.
+      await this.publierConfirme(
+        '',
+        `${this.config.file}.attente`,
+        message.content,
+        {
+          contentType: p.contentType as string | undefined,
+          contentEncoding: p.contentEncoding as string | undefined,
+          messageId: p.messageId as string | undefined,
+          correlationId: p.correlationId as string | undefined,
+          type: p.type as string | undefined,
+          headers: { ...entetes, [EN_TETE_TENTATIVE]: faites + 1 },
+        },
+      );
+    } catch (erreur) {
+      this.journal.warn(
+        `Report impossible (${String(erreur)}) : message relivré tout de suite`,
+      );
+      return 'relivrer';
+    }
+    this.journal.warn(
+      `Échec passager : nouvel essai après le délai de la file d’attente (tentative ${faites + 1}/${this.config.tentativesMax})`,
+    );
+    return 'ack';
   }
 
   private signalerPanne(erreur: Error): void {

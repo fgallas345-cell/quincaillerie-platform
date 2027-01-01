@@ -12,7 +12,7 @@ import { DataSource } from 'typeorm';
 import type { TestProject } from 'vitest/node';
 import { ConfigBaseDeDonnees } from '../../src/config/base-de-donnees.js';
 import { creerOptionsBase } from '../../src/base-de-donnees/options.js';
-import { FILE_REPONSES } from './constantes.js';
+import { DELAI_ATTENTE_TESTS_MS, FILE_REPONSES } from './constantes.js';
 
 export interface RabbitmqDeTest {
   hote: string;
@@ -77,6 +77,29 @@ export async function setup(projet: TestProject): Promise<void> {
     throw new Error(
       `Import de la topologie refusé : ${reponse.status} ${await reponse.text()}`,
     );
+  }
+
+  // Délai de la file d'attente raccourci pour des tests rapides (10 s en vrai). Une POLITIQUE
+  // plutôt qu'une autre topologie : les files restent celles de definitions.json, et quand
+  // argument et politique fixent tous deux un délai, RabbitMQ applique le plus court.
+  const politique = await fetch(
+    `http://${rabbit.hote}:${rabbitmq.getMappedPort(15672)}/api/policies/%2F/tests-attente-courte`,
+    {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Basic ${Buffer.from(`${rabbit.utilisateur}:${rabbit.motDePasse}`).toString('base64')}`,
+      },
+      body: JSON.stringify({
+        pattern: '^payment-service\\.evenements\\.attente$',
+        definition: { 'message-ttl': DELAI_ATTENTE_TESTS_MS },
+        'apply-to': 'queues',
+        priority: 10,
+      }),
+    },
+  );
+  if (!politique.ok) {
+    throw new Error(`Politique de test refusée : ${politique.status}`);
   }
 
   // La file de test, liée aux deux réponses possibles d'un paiement.

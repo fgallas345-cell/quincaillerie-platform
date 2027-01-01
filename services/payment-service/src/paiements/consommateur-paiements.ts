@@ -25,8 +25,8 @@ const TELEPHONE = /^\+?[0-9]{9,15}$/;
  * - Message traité : accusé de réception, il quitte la file.
  * - Message qui ne pourra JAMAIS être traité (illisible, type inconnu, champ absent) : file
  *   morte tout de suite, où il reste visible, au lieu d'être relivré pour rien.
- * - Échec passager (base indisponible) : remis dans la file ; au-delà de 4 livraisons, la file
- *   quorum l'envoie dans la file morte (ADR-0007).
+ * - Échec passager (base indisponible) : nouvel essai 10 s plus tard par la file « .attente »,
+ *   file morte après 5 tentatives (ADR-0010).
  *
  * Chaque traitement tourne dans un contexte de log qui porte le correlationId du message :
  * toutes les lignes écrites pendant ce traitement le contiennent, comme pour une requête HTTP.
@@ -92,7 +92,7 @@ export class ConsommateurPaiements implements OnModuleInit {
         erreur,
         `Échec du traitement de ${enveloppe.type} ${enveloppe.eventId} : nouvel essai`,
       );
-      return 'relivrer';
+      return 'reessayer';
     }
   }
 }
