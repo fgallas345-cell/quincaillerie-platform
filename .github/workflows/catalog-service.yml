@@ -1,0 +1,124 @@
+# Intégration continue de catalog-service (NestJS). Même structure que order-service.yml :
+#   1. « verifier » : lint, format, typage, tests unitaires, tests de bout en bout sur un vrai
+#      PostgreSQL avec couverture ≥ 80 % du code métier, build ;
+#   2. « image »    : lint du Dockerfile, construction de l'image, analyse de vulnérabilités.
+#
+# Les noms des jobs commencent par « Catalog » : la protection de main identifie un contrôle
+# obligatoire par le NOM DU JOB seul. Sans préfixe, ils se confondraient avec ceux
+# d'order-service (« Lint, tests et couverture »).
+#
+# Actions tierces épinglées par empreinte de commit (voir ADR-0004).
+
+name: catalog-service
+
+on:
+  # Toute pull request lance les jobs : ils sont obligatoires pour fusionner, et un job
+  # jamais lancé bloquerait une PR qui ne touche pas ce service (ADR-0004).
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - "services/catalog-service/**"
+      - ".github/workflows/catalog-service.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: services/catalog-service
+
+jobs:
+  verifier:
+    name: "Catalog : lint, tests et couverture"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Installer Node 24 (même version que l'image Docker)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.24.0"
+          # Met en cache le dossier de téléchargement de npm ; la clé dépend du lock.
+          cache: npm
+          cache-dependency-path: services/catalog-service/package-lock.json
+
+      - name: Installer les dépendances (exactement le lock)
+        # npm ci respecte « allowScripts » du package.json : les scripts d'installation
+        # refusés ne s'exécutent pas non plus en CI.
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint (avertissement = échec)
+        run: npm run lint
+
+      - name: Format
+        run: npm run format:check
+
+      - name: Typage
+        # Vitest n'effectue pas la vérification des types : elle a sa propre étape.
+        run: npm run typecheck
+
+      - name: Tests unitaires
+        run: npm test
+
+      - name: Tests de bout en bout et couverture (PostgreSQL via Testcontainers)
+        # Docker est disponible sur les machines ubuntu de GitHub. Seuil : 80 % des lignes
+        # du code métier (vitest.config.e2e.ts) ; en dessous, l'étape échoue.
+        run: npm run test:e2e:cov
+
+      - name: Build
+        run: npm run build
+
+      - name: Publier le rapport de couverture
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: couverture-catalog-service
+          path: services/catalog-service/coverage/
+          retention-days: 14
+
+  image:
+    name: "Catalog : image Docker et vulnérabilités"
+    needs: verifier
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint du Dockerfile (hadolint)
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: services/catalog-service/Dockerfile
+
+      - name: Préparer Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Construire l'image (sans la publier)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/catalog-service
+          push: false
+          load: true
+          tags: quincaillerie/catalog-service:ci
+          cache-from: type=gha,scope=catalog-service
+          cache-to: type=gha,mode=max,scope=catalog-service
+
+      - name: Analyser les vulnérabilités (Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: quincaillerie/catalog-service:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
