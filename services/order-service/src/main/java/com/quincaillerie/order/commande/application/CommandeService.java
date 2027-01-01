@@ -1,0 +1,145 @@
+package com.quincaillerie.order.commande.application;
+
+import java.time.Clock;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import com.quincaillerie.order.catalogue.Catalogue;
+import com.quincaillerie.order.catalogue.ProduitCatalogue;
+import com.quincaillerie.order.commande.domaine.Commande;
+import com.quincaillerie.order.commande.domaine.CommandeRepository;
+import com.quincaillerie.order.commande.domaine.LigneACreer;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Cas d'usage des commandes : passer, consulter, lister.
+ *
+ * <p>Les transactions sont écrites explicitement ({@link TransactionTemplate}) pour la
+ * création : en cas de double requête simultanée, il faut rattraper l'erreur de la base
+ * APRÈS l'échec de la première transaction, puis relire dans une seconde transaction.
+ */
+@Service
+public class CommandeService {
+
+    private static final String CONTRAINTE_IDEMPOTENCE = "uk_commande_client_idempotency";
+
+    private final CommandeRepository commandes;
+    private final Catalogue catalogue;
+    private final Clock horloge;
+    private final TransactionTemplate transaction;
+    private final TransactionTemplate lecture;
+
+    public CommandeService(CommandeRepository commandes, Catalogue catalogue, Clock horloge,
+                           PlatformTransactionManager gestionnaire) {
+        this.commandes = commandes;
+        this.catalogue = catalogue;
+        this.horloge = horloge;
+        this.transaction = new TransactionTemplate(gestionnaire);
+        this.lecture = new TransactionTemplate(gestionnaire);
+        this.lecture.setReadOnly(true);
+    }
+
+    /**
+     * Crée une commande EN_ATTENTE, ou renvoie celle déjà créée avec la même
+     * Idempotency-Key (un double clic ne crée qu'une commande).
+     */
+    public CommandeVues.Passage passer(PasserCommande demande) {
+        String empreinte = EmpreinteRequete.calculer(demande);
+        try {
+            return transaction.execute(statut -> creerOuRejouer(demande, empreinte));
+        } catch (DataIntegrityViolationException e) {
+            if (!violeContrainte(e, CONTRAINTE_IDEMPOTENCE)) {
+                throw e;
+            }
+            // Deux requêtes identiques sont arrivées en même temps : l'autre a gagné
+            // l'INSERT. On relit sa commande dans une nouvelle transaction.
+            return lecture.execute(statut -> rejouer(demande, empreinte));
+        }
+    }
+
+    private CommandeVues.Passage creerOuRejouer(PasserCommande demande, String empreinte) {
+        var dejaCreee = commandes.findByClientIdAndIdempotencyKey(demande.clientId(), demande.idempotencyKey());
+        if (dejaCreee.isPresent()) {
+            return rejouee(dejaCreee.get(), empreinte);
+        }
+
+        var produits = catalogue.trouverProduits(demande.lignes().stream().map(PasserCommande.Ligne::produitId).toList());
+        verifierCommandables(demande, produits);
+
+        List<LigneACreer> lignes = demande.lignes().stream()
+                .map(ligne -> {
+                    ProduitCatalogue produit = produits.get(ligne.produitId());
+                    return new LigneACreer(produit.id(), produit.nom(), produit.prix(), ligne.quantite());
+                })
+                .toList();
+        Commande commande = Commande.creer(demande.clientId(), demande.telephone(), demande.idempotencyKey(),
+                empreinte, lignes, horloge.instant());
+        // saveAndFlush : envoie l'INSERT tout de suite, pour qu'une violation de contrainte
+        // soit levée ici, dans ce try, et pas plus tard au commit.
+        commandes.saveAndFlush(commande);
+        return new CommandeVues.Passage(CommandeVues.Detail.de(commande), false);
+    }
+
+    private CommandeVues.Passage rejouer(PasserCommande demande, String empreinte) {
+        var commande = commandes.findByClientIdAndIdempotencyKey(demande.clientId(), demande.idempotencyKey())
+                .orElseThrow(() -> new IllegalStateException("Commande attendue après violation d'unicité"));
+        return rejouee(commande, empreinte);
+    }
+
+    private static CommandeVues.Passage rejouee(Commande commande, String empreinte) {
+        if (!commande.getEmpreinteRequete().equals(empreinte)) {
+            throw new CleIdempotenceReutiliseeException();
+        }
+        return new CommandeVues.Passage(CommandeVues.Detail.de(commande), true);
+    }
+
+    private static void verifierCommandables(PasserCommande demande, Map<UUID, ProduitCatalogue> produits) {
+        List<UUID> inconnus = demande.lignes().stream()
+                .map(PasserCommande.Ligne::produitId)
+                .filter(id -> !produits.containsKey(id))
+                .toList();
+        List<UUID> desactives = produits.values().stream()
+                .filter(produit -> !produit.actif())
+                .map(ProduitCatalogue::id)
+                .toList();
+        if (!inconnus.isEmpty() || !desactives.isEmpty()) {
+            throw new ProduitsIndisponiblesException(inconnus, desactives);
+        }
+    }
+
+    /** Une commande du client, avec lignes et historique ; 404 si elle est à un autre. */
+    public CommandeVues.Detail consulter(String clientId, UUID id) {
+        return lecture.execute(statut -> commandes.findWithLignesById(id)
+                .filter(commande -> commande.appartientA(clientId))
+                .map(CommandeVues.Detail::de)
+                .orElseThrow(() -> new CommandeIntrouvableException(id)));
+    }
+
+    /** Les commandes du client, les plus récentes d'abord. */
+    public CommandeVues.Page<CommandeVues.Resume> lister(String clientId, int page, int taille) {
+        return lecture.execute(statut -> {
+            var resultat = commandes.findByClientId(clientId,
+                    PageRequest.of(page, taille, Sort.by(Sort.Direction.DESC, "creeLe")));
+            return new CommandeVues.Page<>(
+                    resultat.getContent().stream().map(CommandeVues.Resume::de).toList(),
+                    resultat.getNumber(), resultat.getSize(), resultat.getTotalElements(), resultat.getTotalPages());
+        });
+    }
+
+    private static boolean violeContrainte(Throwable erreur, String contrainte) {
+        for (Throwable cause = erreur; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation
+                    && contrainte.equalsIgnoreCase(violation.getConstraintName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+}

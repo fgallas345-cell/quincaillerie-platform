@@ -1,0 +1,25 @@
+package com.quincaillerie.order.commande.application;
+
+import java.util.UUID;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.web.ErrorResponseException;
+
+/**
+ * 404. Levée aussi quand la commande existe mais appartient à un autre client : répondre
+ * 403 révélerait qu'elle existe (cahier des charges, R-10).
+ */
+public class CommandeIntrouvableException extends ErrorResponseException {
+
+    public CommandeIntrouvableException(UUID id) {
+        super(HttpStatus.NOT_FOUND, probleme(id), null);
+    }
+
+    private static ProblemDetail probleme(UUID id) {
+        var probleme = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND,
+                "Aucune commande " + id + " pour ce client.");
+        probleme.setTitle("Commande introuvable");
+        return probleme;
+    }
+}
